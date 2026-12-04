@@ -2,8 +2,9 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { MatrixClient, MatrixEvent } from "matrix-js-sdk";
 
-import { assignLatestReaders, collectReactions, sameTimeline } from "../src/timeline/feed.ts";
-import { toggleReaction } from "../src/rooms/reactions.ts";
+import { assignLatestReaders, collectReactionShortcodes, collectReactions, sameTimeline } from "../src/timeline/feed.ts";
+import { reactionContent, reactionShortcode, toggleReaction } from "../src/rooms/reactions.ts";
+import { stickerContent } from "../src/rooms/stickers.ts";
 import type { MessageView } from "../src/contract.ts";
 
 function reactionEvent(over: Record<string, unknown> = {}): MatrixEvent {
@@ -203,5 +204,46 @@ describe("assignLatestReaders", () => {
     it("ignores unknown ids", () => {
         const out = assignLatestReaders(ids, () => []);
         assert.deepEqual(out.get("$1"), []);
+    });
+});
+
+describe("custom emote reactions (MSC4027)", () => {
+    it("keys on the mxc URI and labels it under both shortcode fields", () => {
+        assert.deepEqual(reactionContent("$t", "mxc://ex/blob", "blobcat"), {
+            "m.relates_to": { rel_type: "m.annotation", event_id: "$t", key: "mxc://ex/blob" },
+            shortcode: ":blobcat:",
+            "com.beeper.reaction.shortcode": ":blobcat:",
+        });
+    });
+
+    it("never labels a unicode key", () => {
+        assert.deepEqual(reactionContent("$t", "👍", "thumbsup"), {
+            "m.relates_to": { rel_type: "m.annotation", event_id: "$t", key: "👍" },
+        });
+    });
+
+    it("reads either label, without colons, refusing junk", () => {
+        assert.equal(reactionShortcode({ shortcode: ":blob:" }), "blob");
+        assert.equal(reactionShortcode({ "com.beeper.reaction.shortcode": ":b:" }), "b");
+        assert.equal(reactionShortcode({ shortcode: "<img src=x>" }), null);
+        assert.equal(reactionShortcode({}), null);
+    });
+
+    it("takes the first sender's label per mxc key and ignores unicode keys", () => {
+        const custom = (key: string, shortcode: string) =>
+            reactionEvent({
+                getRelation: () => ({ rel_type: "m.annotation", event_id: "$target:x", key }),
+                getContent: () => ({ shortcode: `:${shortcode}:` }),
+            });
+        const codes = collectReactionShortcodes([custom("mxc://ex/a", "first"), custom("mxc://ex/a", "second"), custom("👍", "thumbs")]);
+        assert.deepEqual([...codes], [["mxc://ex/a", "first"]]);
+    });
+});
+
+describe("stickerContent", () => {
+    it("sends the label (or shortcode) as body and an info object", () => {
+        const sticker = { shortcode: "wave", url: "mxc://ex/w", body: "", usage: "sticker" as const, packName: "P" };
+        assert.deepEqual(stickerContent(sticker), { body: "wave", url: "mxc://ex/w", info: {} });
+        assert.throws(() => stickerContent({ ...sticker, url: "blob:x" }), /no uploaded image/);
     });
 });

@@ -29,6 +29,10 @@ import type {
     DeviceView,
     EncryptedAttachment,
     ImagePackView,
+    ImageEmoteView,
+    ImagePackDraft,
+    GlobalImagePackView,
+    RoomImagePack,
     EmoteRef,
     LoginParams,
     MemberView,
@@ -62,6 +66,7 @@ import { emotesFromContent } from "./rooms/emotes.ts";
 import { redactEvent } from "./rooms/redact.ts";
 import { searchRoomHistory } from "./rooms/search.ts";
 import { toggleReaction } from "./rooms/reactions.ts";
+import { STICKER_EVENT_TYPE, stickerContent } from "./rooms/stickers.ts";
 import { OwnPresenceController } from "./rooms/own-presence-controller.ts";
 import { OwnActivityController } from "./activity/own-activity-controller.ts";
 import { ProfileController } from "./rooms/profile-controller.ts";
@@ -82,6 +87,8 @@ import { ThreadTracker } from "./threads/tracker.ts";
 import { MembersTracker } from "./rooms/members.ts";
 import { banMember, kickMember, PowerLevelsTracker, setMemberPowerLevel, unbanMember } from "./rooms/moderation.ts";
 import { ImagePackTracker } from "./rooms/image-packs.ts";
+import { savePersonalImagePack, saveImagePack, setImagePackEverywhere, uploadImagePackImage } from "./rooms/image-pack-writes.ts";
+import type { PackWriter } from "./rooms/image-pack-writes.ts";
 import { MediaResolver } from "./media/resolver.ts";
 import { NotificationTracker } from "./notifications/tracker.ts";
 import { PresencePoller } from "./rooms/presence.ts";
@@ -745,6 +752,48 @@ export class MatrixChatClient implements ChatClient {
         return packs.packs(roomId);
     }
 
+    public roomImagePacks(roomId: string): Subscribable<RoomImagePack[]> {
+        const packs = this._imagePacks;
+        if (!packs) throw new Error("Cannot read emoji packs before start()");
+        return packs.roomPacks(roomId);
+    }
+
+    public globalImagePacks(): Subscribable<GlobalImagePackView[]> {
+        const packs = this._imagePacks;
+        if (!packs) throw new Error("Cannot read emoji packs before start()");
+        return packs.globalPacks();
+    }
+
+    public async saveImagePack(roomId: string, stateKey: string, pack: ImagePackDraft | null): Promise<void> {
+        const client = this.matrix;
+        if (!client) throw new Error("Cannot save an emoji pack before start()");
+        await saveImagePack(client as unknown as PackWriter, roomId, stateKey, pack);
+    }
+
+    public async uploadImagePackImage(file: Blob): Promise<string> {
+        const client = this.matrix;
+        if (!client) throw new Error("Cannot upload before start()");
+        return uploadImagePackImage(client, file);
+    }
+
+    public async setImagePackEverywhere(roomId: string, stateKey: string, enabled: boolean): Promise<void> {
+        const client = this.matrix;
+        if (!client) throw new Error("Cannot change emoji packs before start()");
+        await setImagePackEverywhere(client as unknown as PackWriter, roomId, stateKey, enabled);
+    }
+
+    public personalImagePack(): Subscribable<ImagePackDraft | null> {
+        const packs = this._imagePacks;
+        if (!packs) throw new Error("Cannot read emoji packs before start()");
+        return packs.personalPack();
+    }
+
+    public async savePersonalImagePack(pack: ImagePackDraft | null): Promise<void> {
+        const client = this.matrix;
+        if (!client) throw new Error("Cannot save an emoji pack before start()");
+        await savePersonalImagePack(client as unknown as PackWriter, pack);
+    }
+
     public async send(
         roomId: string,
         body: string,
@@ -802,10 +851,22 @@ export class MatrixChatClient implements ChatClient {
         return this.uploadLimitRead.limit;
     }
 
-    public async toggleReaction(roomId: string, targetEventId: string, emoji: string): Promise<void> {
+    public async toggleReaction(roomId: string, targetEventId: string, emoji: string, shortcode?: string): Promise<void> {
         const client = this.matrix;
         if (!client) throw new Error("Cannot react before start()");
-        await toggleReaction(client, roomId, targetEventId, emoji);
+        await toggleReaction(client, roomId, targetEventId, emoji, shortcode);
+    }
+
+    public stickerPacks(roomId: string): Subscribable<ImagePackView[]> {
+        const packs = this._imagePacks;
+        if (!packs) throw new Error("Cannot read sticker packs before start()");
+        return packs.stickerPacks(roomId);
+    }
+
+    public async sendSticker(roomId: string, sticker: ImageEmoteView): Promise<void> {
+        const client = this.matrix;
+        if (!client) throw new Error("Cannot send before start()");
+        await client.sendEvent(roomId, STICKER_EVENT_TYPE as never, stickerContent(sticker) as never);
     }
 
     public async edit(

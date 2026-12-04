@@ -5,6 +5,7 @@ import type { CompactEmoji } from "emojibase";
 
 import { buildEmojiData } from "../src/emoji/data.ts";
 import { emoticonRuns } from "../src/emoji/emoticonRuns.ts";
+import { imageErrors, packStateKey, sameDraft, shortcodeFromFileName } from "../src/emoji/packEditor.ts";
 import { clampTone, pushRecent, recentKey } from "../src/emoji/preferences.ts";
 import {
     customCandidates,
@@ -193,5 +194,30 @@ describe("regional indicators", () => {
         assert.equal(separateIndicators("hi ", "🇸"), "🇸");
         assert.equal(separateIndicators("🇺", "😀"), "😀");
         assert.equal(separateIndicators("", "🇸"), "🇸");
+    });
+});
+
+describe("packEditor", () => {
+    it("derives unique shortcodes from file names", () => {
+        assert.equal(shortcodeFromFileName("Party Parrot.gif", new Set()), "party_parrot");
+        assert.equal(shortcodeFromFileName("blob.png", new Set(["blob", "blob_2"])), "blob_3");
+        assert.equal(shortcodeFromFileName("🙂.png", new Set()), "emote");
+    });
+
+    it("derives unique state keys from pack names", () => {
+        assert.equal(packStateKey("My Cats!", new Set()), "my_cats");
+        assert.equal(packStateKey("", new Set(["pack"])), "pack_2");
+    });
+
+    it("flags empty, invalid and duplicate shortcodes", () => {
+        const image = (shortcode: string) => ({ shortcode, url: "mxc://x/y", body: "", usage: [] });
+        const errors = imageErrors([image(""), image("a b"), image("ok"), image("dup"), image("dup")]);
+        assert.deepEqual([...errors.keys()], [0, 1, 3, 4]);
+    });
+
+    it("compares drafts by content", () => {
+        const a = { displayName: "x", avatarUrl: null, usage: [], images: [] };
+        assert.equal(sameDraft(a, { ...a }), true);
+        assert.equal(sameDraft(a, { ...a, displayName: "y" }), false);
     });
 });

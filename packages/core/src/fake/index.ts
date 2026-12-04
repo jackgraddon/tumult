@@ -15,7 +15,12 @@ import type {
     DeviceView,
     EncryptedAttachment,
     EmoteRef,
+    GlobalImagePackView,
+    ImagePackDraft,
+    ImageEmoteView,
+    ImagePackUsage,
     ImagePackView,
+    RoomImagePack,
     MemberView,
     MessageView,
     NotificationPermission,
@@ -42,6 +47,8 @@ import { ACTIVITY_FIELD_KEY, CALL_MEMBER_EVENT_TYPE } from "../contract.ts";
 import { Observable } from "../observable.ts";
 import { attachmentContent } from "../rooms/attachment-content.ts";
 import { formatEmoteBody } from "../rooms/emotes.ts";
+import { packContent } from "../rooms/image-pack-writes.ts";
+import { stickerContent } from "../rooms/stickers.ts";
 import { fallbackName } from "../rooms/profile.ts";
 import { assertProfileFieldKey } from "../rooms/profile-fields.ts";
 
@@ -130,31 +137,52 @@ function fixtureMedia(uri: string): string | null {
 }
 
 /**
- * The fake's custom-emoji pack. `mxc://fake/media/*` resolves to a loadable
- * SVG, so a rendered custom emote is provable in the browser smoke test.
+ * The fake's seed custom-emoji pack, declared by Guild A's #general and
+ * enabled everywhere. `mxc://fake/media/*` resolves to a loadable SVG, so a
+ * rendered custom emote is provable in the browser smoke test.
  */
-const FAKE_EMOTE_PACK: ImagePackView = {
-    roomId: "!a-general:fake",
+const FAKE_PACK_ROOM = "!a-general:fake";
+const FAKE_EMOTE_PACK: ImagePackDraft = {
     displayName: "Tumult Pack",
-    source: "global",
     avatarUrl: null,
-    emotes: [
-        {
-            shortcode: "blobcat",
-            url: "mxc://fake/media/emote-blobcat",
-            body: "Blobcat",
-            usage: "emoticon",
-            packName: "Tumult Pack",
-        },
-        {
-            shortcode: "party_parrot",
-            url: "mxc://fake/media/emote-party-parrot",
-            body: "Party Parrot",
-            usage: "emoticon",
-            packName: "Tumult Pack",
-        },
+    usage: [],
+    images: [
+        { shortcode: "blobcat", url: "mxc://fake/media/emote-blobcat", body: "Blobcat", usage: [] },
+        { shortcode: "party_parrot", url: "mxc://fake/media/emote-party-parrot", body: "Party Parrot", usage: [] },
     ],
 };
+
+/** The fake account's personal pack (`m.image_pack` account data). */
+const FAKE_PERSONAL_PACK: ImagePackDraft = {
+    displayName: "",
+    avatarUrl: null,
+    usage: [],
+    images: [{ shortcode: "wave_cat", url: "mxc://fake/media/emote-wave-cat", body: "Waving cat", usage: [] }],
+};
+
+/** A draft's images usable as `usage`, as the real reader resolves them. */
+function fakePackView(
+    roomId: string,
+    stateKey: string,
+    draft: ImagePackDraft,
+    roomName: string,
+    source: ImagePackView["source"],
+    usage: ImagePackUsage = "emoticon",
+): ImagePackView | null {
+    const allows = (declared: readonly ImagePackUsage[]): boolean => declared.length === 0 || declared.includes(usage);
+    if (!allows(draft.usage)) return null;
+    const displayName = draft.displayName || roomName || roomId;
+    const emotes = draft.images
+        .filter((image) => allows(image.usage))
+        .map((image) => ({
+            shortcode: image.shortcode,
+            url: image.url,
+            body: image.body || image.shortcode,
+            usage,
+            packName: displayName,
+        }));
+    return emotes.length > 0 ? { roomId, stateKey, displayName, source, avatarUrl: draft.avatarUrl, emotes } : null;
+}
 
 function buildRooms(now: number): RoomSummary[] {
     const rooms: RoomSummary[] = [];
@@ -321,8 +349,8 @@ function buildTimeline(roomId: string, rand: () => number, now: number): Message
     out.push(
         msg(`${roomId}:reacted`, "@alice:example.com", "react to this", now - 7200_000, {
             reactions: [
-                { emoji: "👍", count: 2, ownReacted: true },
-                { emoji: "❤️", count: 1, ownReacted: false },
+                { emoji: "👍", count: 2, ownReacted: true, shortcode: null },
+                { emoji: "❤️", count: 1, ownReacted: false, shortcode: null },
             ],
             readBy: ["@bob:example.com", "@carol:example.com"],
         }),
@@ -524,8 +552,17 @@ class FakeChatClient implements ChatClient {
     private readonly memberFeeds = new Map<string, Observable<MemberView[]>>();
     private readonly bannedFeeds = new Map<string, Observable<MemberView[]>>();
     private readonly powerLevelFeeds = new Map<string, Observable<RoomPowerLevelsView | null>>();
-    /** Custom-emoji packs; the fake ships one for every room. */
+    /** Declared packs: room → state key → draft. Seeded with one, enabled everywhere. */
+    private readonly declaredPacks = new Map<string, Map<string, ImagePackDraft>>([
+        [FAKE_PACK_ROOM, new Map([["", FAKE_EMOTE_PACK]])],
+    ]);
+    private globalPacks: { roomId: string; stateKey: string }[] = [{ roomId: FAKE_PACK_ROOM, stateKey: "" }];
     private readonly imagePackFeeds = new Map<string, Observable<ImagePackView[]>>();
+    private readonly stickerPackFeeds = new Map<string, Observable<ImagePackView[]>>();
+    private readonly roomPackFeeds = new Map<string, Observable<RoomImagePack[]>>();
+    private globalPackFeed: Observable<GlobalImagePackView[]> | null = null;
+    private personalPack: ImagePackDraft | null = FAKE_PERSONAL_PACK;
+    private personalPackFeed: Observable<ImagePackDraft | null> | null = null;
     /** A room's `call.member` level once room settings has set it (else state_default). */
     private readonly callMemberLevels = new Map<string, number>();
     private readonly rosters = new Map<string, MemberView[]>();
@@ -911,7 +948,7 @@ class FakeChatClient implements ChatClient {
         return all.slice(0, opts?.limit ?? 10);
     }
 
-    public async toggleReaction(roomId: string, targetEventId: string, emoji: string): Promise<void> {
+    public async toggleReaction(roomId: string, targetEventId: string, emoji: string, shortcode?: string): Promise<void> {
         const obs = this.timelines.get(roomId);
         if (!obs) return;
         const existing = obs
@@ -924,11 +961,37 @@ class FakeChatClient implements ChatClient {
                 const reactions = m.reactions.filter((r) => !(r.emoji === emoji && r.ownReacted));
                 if (!existing) {
                     const prior = m.reactions.find((r) => r.emoji === emoji);
-                    reactions.push({ emoji, count: (prior?.count ?? 0) + 1, ownReacted: true });
+                    const label = emoji.startsWith("mxc://") ? (prior?.shortcode ?? shortcode ?? null) : null;
+                    reactions.push({ emoji, count: (prior?.count ?? 0) + 1, ownReacted: true, shortcode: label });
                 }
                 return { ...m, reactions: reactions.sort((a, b) => (a.emoji < b.emoji ? -1 : 1)) };
             }),
         );
+    }
+
+    public stickerPacks(roomId: string): Subscribable<ImagePackView[]> {
+        let feed = this.stickerPackFeeds.get(roomId);
+        if (!feed) {
+            feed = new Observable<ImagePackView[]>(this.resolvedPacks(roomId, "sticker"));
+            this.stickerPackFeeds.set(roomId, feed);
+        }
+        return feed;
+    }
+
+    public async sendSticker(roomId: string, sticker: ImageEmoteView): Promise<void> {
+        const obs = this.timelines.get(roomId);
+        if (!obs) return;
+        const content = stickerContent(sticker); // same wire shape (and refusal) as the real send
+        const echo: MessageView = msg(`${roomId}:local-${Date.now()}`, "@demo:example.com", String(content["body"]), Date.now(), {
+            type: "m.sticker",
+            status: "sending",
+            content,
+        });
+        obs.update((cur) => [...cur.slice(-(FAKE_TIMELINE_CAP - 1)), echo]);
+        this.touchRoom(roomId);
+        setTimeout(() => {
+            obs.update((cur) => cur.map((m) => (m.id === echo.id ? { ...m, status: "sent" as const } : m)));
+        }, 300);
     }
 
     public async setupRecovery(): Promise<string> {
@@ -1291,12 +1354,126 @@ class FakeChatClient implements ChatClient {
     public imagePacks(roomId: string): Subscribable<ImagePackView[]> {
         let feed = this.imagePackFeeds.get(roomId);
         if (!feed) {
-            // One pack for every room: the composer picker and custom-emote
-            // rendering stay exercisable without a homeserver.
-            feed = new Observable<ImagePackView[]>([{ ...FAKE_EMOTE_PACK, source: roomId === FAKE_EMOTE_PACK.roomId ? "room" : "global" }]);
+            feed = new Observable<ImagePackView[]>(this.resolvedPacks(roomId));
             this.imagePackFeeds.set(roomId, feed);
         }
         return feed;
+    }
+
+    public roomImagePacks(roomId: string): Subscribable<RoomImagePack[]> {
+        let feed = this.roomPackFeeds.get(roomId);
+        if (!feed) {
+            feed = new Observable<RoomImagePack[]>(this.roomPacksOf(roomId));
+            this.roomPackFeeds.set(roomId, feed);
+        }
+        return feed;
+    }
+
+    public globalImagePacks(): Subscribable<GlobalImagePackView[]> {
+        this.globalPackFeed ??= new Observable<GlobalImagePackView[]>(this.globalPackViews());
+        return this.globalPackFeed;
+    }
+
+    public async saveImagePack(roomId: string, stateKey: string, pack: ImagePackDraft | null): Promise<void> {
+        if (pack) packContent(pack); // same validation (and sentences) as the real write
+        const packs = this.declaredPacks.get(roomId) ?? new Map<string, ImagePackDraft>();
+        if (pack) packs.set(stateKey, JSON.parse(JSON.stringify(pack)) as ImagePackDraft);
+        else packs.delete(stateKey);
+        this.declaredPacks.set(roomId, packs);
+        this.publishPacks();
+    }
+
+    public async uploadImagePackImage(file: Blob): Promise<string> {
+        const url = `mxc://fake/sent/${++this.sentMediaSeq}`;
+        this.sentMedia.set(url, URL.createObjectURL(file));
+        return url;
+    }
+
+    public async setImagePackEverywhere(roomId: string, stateKey: string, enabled: boolean): Promise<void> {
+        const rest = this.globalPacks.filter((ref) => ref.roomId !== roomId || ref.stateKey !== stateKey);
+        this.globalPacks = enabled ? [...rest, { roomId, stateKey }] : rest;
+        this.publishPacks();
+    }
+
+    public personalImagePack(): Subscribable<ImagePackDraft | null> {
+        this.personalPackFeed ??= new Observable<ImagePackDraft | null>(this.personalPackCopy());
+        return this.personalPackFeed;
+    }
+
+    public async savePersonalImagePack(pack: ImagePackDraft | null): Promise<void> {
+        if (pack) packContent(pack);
+        this.personalPack = pack ? (JSON.parse(JSON.stringify(pack)) as ImagePackDraft) : null;
+        this.publishPacks();
+    }
+
+    private personalPackCopy(): ImagePackDraft | null {
+        return this.personalPack ? (JSON.parse(JSON.stringify(this.personalPack)) as ImagePackDraft) : null;
+    }
+
+    private roomName(roomId: string): string {
+        return this.rooms.get().find((room) => room.id === roomId)?.name ?? "";
+    }
+
+    private roomPacksOf(roomId: string): RoomImagePack[] {
+        const packs = this.declaredPacks.get(roomId) ?? new Map<string, ImagePackDraft>();
+        return [...packs]
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([stateKey, draft]) => ({
+                ...(JSON.parse(JSON.stringify(draft)) as ImagePackDraft),
+                roomId,
+                stateKey,
+                enabledEverywhere: this.globalPacks.some((ref) => ref.roomId === roomId && ref.stateKey === stateKey),
+            }));
+    }
+
+    /** Same order as the real resolver: personal, own packs, ancestor spaces, then global. */
+    private resolvedPacks(roomId: string, usage: ImagePackUsage = "emoticon"): ImagePackView[] {
+        const out: ImagePackView[] = [];
+        const personal = this.personalPack ? fakePackView("", "", this.personalPack, "Your emoji", "personal", usage) : null;
+        if (personal) out.push(personal);
+        const seen = new Set<string>();
+        const add = (id: string, stateKey: string, source: ImagePackView["source"]): void => {
+            const key = `${id}\u0000${stateKey}`;
+            const draft = this.declaredPacks.get(id)?.get(stateKey);
+            if (seen.has(key) || !draft) return;
+            seen.add(key);
+            const view = fakePackView(id, stateKey, draft, this.roomName(id), source, usage);
+            if (view) out.push(view);
+        };
+        for (const stateKey of [...(this.declaredPacks.get(roomId)?.keys() ?? [])].sort()) add(roomId, stateKey, "room");
+        const queue = [...(this.rooms.get().find((room) => room.id === roomId)?.parentSpaceIds ?? [])];
+        const visited = new Set<string>([roomId]);
+        while (queue.length > 0 && visited.size < 16) {
+            const spaceId = queue.shift()!;
+            if (visited.has(spaceId)) continue;
+            visited.add(spaceId);
+            for (const stateKey of [...(this.declaredPacks.get(spaceId)?.keys() ?? [])].sort()) add(spaceId, stateKey, "space");
+            queue.push(...(this.rooms.get().find((room) => room.id === spaceId)?.parentSpaceIds ?? []));
+        }
+        for (const ref of this.globalPacks) add(ref.roomId, ref.stateKey, "global");
+        return out;
+    }
+
+    private globalPackViews(): GlobalImagePackView[] {
+        return this.globalPacks.map(({ roomId, stateKey }) => {
+            const draft = this.declaredPacks.get(roomId)?.get(stateKey) ?? null;
+            const roomName = this.roomName(roomId) || null;
+            return {
+                roomId,
+                stateKey,
+                displayName: draft ? draft.displayName || roomName : null,
+                roomName,
+                imageCount: draft ? draft.images.length : null,
+            };
+        });
+    }
+
+    private publishPacks(): void {
+        for (const [roomId, feed] of this.imagePackFeeds) feed.set(this.resolvedPacks(roomId));
+        for (const [roomId, feed] of this.stickerPackFeeds) feed.set(this.resolvedPacks(roomId, "sticker"));
+        for (const [roomId, feed] of this.roomPackFeeds) feed.set(this.roomPacksOf(roomId));
+        this.globalPackFeed?.set(this.globalPackViews());
+        this.personalPackFeed?.set(this.personalPackCopy());
     }
 
     public async loadMembers(roomId: string): Promise<void> {

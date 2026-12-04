@@ -1116,7 +1116,7 @@ describe("browser smoke test (fake client)", () => {
         const tabNames = await page.locator(".tumult-settings-tab").allTextContents();
         assert.deepEqual(
             tabNames.map((name) => name.trim()),
-            ["My Account", "Activity", "Security", "Appearance", "Voice", "Themes", "Installed", "Plugin demo"],
+            ["My Account", "Activity", "Security", "Appearance", "Emoji", "Voice", "Themes", "Installed", "Plugin demo"],
             "the sidebar is not the shell's pages plus the plugin's",
         );
         // A plugin page that names no section lands under the Plugins heading.
@@ -2526,6 +2526,12 @@ describe("browser smoke test (fake client)", () => {
         await page.locator("a.tumult-guild-item:not([data-pinned])").first().click();
         const active = page.locator('a.tumult-guild-item[aria-current="page"]').first();
         await active.waitFor({ timeout: 10_000 });
+        // The radius TRANSITIONS to the squircle; measured mid-flight it can
+        // still read the idle circle. Wait for the tile's (and its avatar's)
+        // transitions to finish, rather than sleeping a guessed duration.
+        await active.evaluate((node) =>
+            Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+        );
         const [activeTileRadius, activeAvatarRadius] = await Promise.all([
             active.evaluate((node) => getComputedStyle(node).borderRadius),
             active.locator(".tumult-avatar").evaluate((node) => getComputedStyle(node).borderRadius),
@@ -2874,9 +2880,41 @@ describe("browser smoke test (fake client)", () => {
 
         // It must still be clickable where it claims to be.
         // 🚀 is deliberately absent from this fixture's existing reactions.
-        await popover.locator(".tumult-reaction-pick", { hasText: /^🚀$/ }).click();
+        await popover.locator(".tumult-reaction-quick-pick", { hasText: /^🚀$/ }).click();
         await row.locator(".tumult-reaction-chip", { hasText: "🚀" }).waitFor({ timeout: 5_000 });
         await page.keyboard.press("Escape");
+    });
+
+    it("reacts with a custom emote from the full picker (MSC4027)", async () => {
+        const row = page.locator(".tumult-virtual-row", { hasText: "react to this" }).first();
+        await row.scrollIntoViewIfNeeded();
+        // The "+" chip after the reactions opens the same picker as the hover bar.
+        await row.locator(".tumult-reaction-more").click();
+        const popover = page.locator(".tumult-reaction-popover");
+        await popover.locator(".tumult-emoji-search, input[type=search]").first().fill("blobcat");
+        await popover.locator('.tumult-emoji-cell[data-shortcode="blobcat"]').first().click();
+        // Keyed on the image, labelled by its shortcode, drawn as an image.
+        const chip = row.locator(".tumult-reaction-chip", { has: page.locator(".tumult-reaction-emote") });
+        await chip.waitFor({ timeout: 5_000 });
+        assert.equal(await chip.getAttribute("title"), ":blobcat:");
+        assert.equal(await chip.getAttribute("data-own"), "true");
+        // Toggling it again removes ours.
+        await chip.click();
+        await chip.waitFor({ state: "detached", timeout: 5_000 });
+    });
+
+    it("sends a sticker from the composer's sticker picker", async () => {
+        await page.locator(".tumult-composer-sticker-trigger").click();
+        const picker = page.locator(".tumult-sticker-picker");
+        await picker.waitFor({ timeout: 5_000 });
+        await picker.getByRole("button", { name: "Send sticker Party Parrot" }).click();
+        await picker.waitFor({ state: "detached", timeout: 5_000 });
+        const sticker = page.locator(".tumult-row .tumult-sticker").last();
+        await sticker.waitFor({ timeout: 5_000 });
+        assert.equal(await sticker.getAttribute("title"), "Party Parrot");
+        // A fixed box: the row cannot re-measure when the bytes land.
+        const box = await sticker.boundingBox();
+        assert.ok(box && Math.abs(box.width - box.height) < 1, `a sticker is drawn in a square box, got ${JSON.stringify(box)}`);
     });
 
     it("reacts and inspects a message through the menu", async () => {

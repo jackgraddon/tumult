@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from "vue";
 import { useVirtualizer } from "@tanstack/vue-virtual";
-import type { MessageView, RoomPowerLevelsView } from "@tumult/core";
+import type { ImagePackView, MessageView, RoomPowerLevelsView } from "@tumult/core";
 
 import { tryUseTheme } from "../theme/controls.ts";
 import { estimateTimelineRowHeight } from "./rowEstimate.ts";
@@ -17,7 +17,9 @@ const props = defineProps<{
     /** Paginate one history page; resolves false at the start of history. */
     loadMore: () => Promise<boolean>;
     /** Toggle our reaction; absent while the client can't react. */
-    onToggleReaction?: ((targetEventId: string, emoji: string) => void) | undefined;
+    onToggleReaction?: ((targetEventId: string, emoji: string, shortcode?: string) => void) | undefined;
+    /** The room's custom packs, for the reaction picker. */
+    reactionPacks?: readonly ImagePackView[] | undefined;
     /** Fired when the live tail is visible (mount + pinned growth). Drives read receipts. */
     onReadLatest?: (() => void) | undefined;
     /** Our user id; the edit affordance shows only on our sent messages. */
@@ -378,6 +380,7 @@ const profiles = computed(() => {
                         :room-id="roomId"
                         :power="power"
                         :on-toggle-reaction="onToggleReaction"
+                        :reaction-packs="reactionPacks"
                         :own-user-id="ownUserId"
                         :on-edit-message="onEditMessage"
                         :on-redact-message="onRedactMessage"

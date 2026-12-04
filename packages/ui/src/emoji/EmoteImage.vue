@@ -16,6 +16,8 @@ const props = defineProps<{
     /** Accessible label (the pack's `body`). */
     alt: string;
     shortcode: string;
+    /** Thumbnail side to request; stickers ask for more than inline emotes. */
+    size?: number;
 }>();
 
 const resolve = useMediaResolver();
@@ -33,7 +35,7 @@ watch(
         failed.value = !resolve;
         if (!resolve) return;
         try {
-            const resolved = await resolve(url, 64);
+            const resolved = await resolve(url, props.size ?? 64);
             if (props.url !== url) return; // a newer url won the race
             src.value = resolved;
             failed.value = !resolved;

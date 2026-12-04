@@ -24,10 +24,10 @@ import {
     PopoverRoot,
     PopoverTrigger,
 } from "reka-ui";
-import type { MessageView, RoomPowerLevelsView } from "@tumult/core";
+import type { ImagePackView, MessageView, ReactionView, RoomPowerLevelsView } from "@tumult/core";
 
 import { copyOrLog } from "../clipboard.ts";
-import { buildMessageMenu, QUICK_REACTIONS } from "./messageMenu.ts";
+import { buildMessageMenu } from "./messageMenu.ts";
 import type { MessageMenuAction } from "./messageMenu.ts";
 import { useTimelineRegistry } from "./registry.ts";
 import Avatar from "../primitives/Avatar.vue";
@@ -37,6 +37,8 @@ import RoomDialog from "../rooms/RoomDialog.vue";
 import DecryptionPlaceholder from "./renderers/DecryptionPlaceholder.vue";
 import UnknownEvent from "./renderers/UnknownEvent.vue";
 import RelatedEvents from "./RelatedEvents.vue";
+import EmoteImage from "../emoji/EmoteImage.vue";
+import ReactionPicker from "../emoji/ReactionPicker.vue";
 
 const props = defineProps<{
     message: MessageView;
@@ -47,7 +49,9 @@ const props = defineProps<{
     /** Power levels for the room, or null while unknown (then no moderation). */
     power: RoomPowerLevelsView | null;
     /** Toggle our reaction; absent while the client can't react (fake-safe). */
-    onToggleReaction?: ((targetEventId: string, emoji: string) => void) | undefined;
+    onToggleReaction?: ((targetEventId: string, emoji: string, shortcode?: string) => void) | undefined;
+    /** The room's custom packs, offered in the reaction picker (MSC4027). */
+    reactionPacks?: readonly ImagePackView[] | undefined;
     /** Our user id; the edit affordance shows only on our sent messages. */
     ownUserId?: (string | null) | undefined;
     /** Save an edit; absent while the client can't edit. */
@@ -85,8 +89,25 @@ const replyable = computed(
         props.message.status === "sent",
 );
 
-function toggle(emoji: string): void {
-    props.onToggleReaction?.(props.message.id, emoji);
+function toggle(emoji: string, shortcode?: string): void {
+    props.onToggleReaction?.(props.message.id, emoji, shortcode);
+}
+
+/** A pick from a reaction popover: react, then close whichever popover it was. */
+function react(emoji: string, shortcode: string | undefined): void {
+    toggle(emoji, shortcode);
+    reactionOpen.value = false;
+    chipPickerOpen.value = false;
+}
+
+/** A custom emote reaction keys on its image (MSC4027). */
+function isEmoteKey(reaction: ReactionView): boolean {
+    return reaction.emoji.startsWith("mxc://");
+}
+
+function reactionName(reaction: ReactionView): string {
+    if (!isEmoteKey(reaction)) return reaction.emoji;
+    return reaction.shortcode ? `:${reaction.shortcode}:` : "custom emoji";
 }
 
 const editable = computed(
@@ -160,6 +181,8 @@ const hasMenu = computed(
 const sourceOpen = ref(false);
 /** Keeps the hover bar (and thus the popover's anchor) mounted while reacting. */
 const reactionOpen = ref(false);
+/** The "+" chip after the reactions opens the same picker. */
+const chipPickerOpen = ref(false);
 const deleteOpen = ref(false);
 const deleting = ref(false);
 const deleteError = ref("");
@@ -256,7 +279,7 @@ function cancelEdit(): void {
                 :data-grouped="grouped ? 'true' : 'false'"
                 :data-status="message.status"
                 :data-decryption="message.decryption"
-                :data-reacting="reactionOpen ? 'true' : 'false'"
+                :data-reacting="reactionOpen || chipPickerOpen ? 'true' : 'false'"
             >
                 <Avatar
                     v-if="!grouped"
@@ -337,13 +360,29 @@ function cancelEdit(): void {
                             type="button"
                             class="tumult-reaction-chip"
                             :data-own="reaction.ownReacted ? 'true' : 'false'"
-                            :aria-label="`${reaction.emoji}: ${reaction.count}, ${reaction.ownReacted ? 'including you. Activate to remove.' : 'activate to add yours.'}`"
+                            :aria-label="`${reactionName(reaction)}: ${reaction.count}, ${reaction.ownReacted ? 'including you. Activate to remove.' : 'activate to add yours.'}`"
+                            :title="isEmoteKey(reaction) ? reactionName(reaction) : undefined"
                             :disabled="!onToggleReaction"
-                            @click="toggle(reaction.emoji)"
+                            @click="toggle(reaction.emoji, reaction.shortcode ?? undefined)"
                         >
-                            <span aria-hidden="true">{{ reaction.emoji }}</span>
+                            <span v-if="isEmoteKey(reaction)" class="tumult-reaction-emote" aria-hidden="true">
+                                <EmoteImage :url="reaction.emoji" :alt="reactionName(reaction)" :shortcode="reaction.shortcode ?? 'emoji'" />
+                            </span>
+                            <span v-else class="tumult-reaction-glyph" aria-hidden="true">{{ reaction.emoji }}</span>
                             <span class="tumult-reaction-count">{{ reaction.count }}</span>
                         </button>
+                        <PopoverRoot v-if="onToggleReaction" v-model:open="chipPickerOpen">
+                            <PopoverTrigger as-child>
+                                <button type="button" class="tumult-reaction-chip tumult-reaction-more" aria-label="Add reaction" title="Add reaction">
+                                    <Icon name="emoticon-plus-outline" />
+                                </button>
+                            </PopoverTrigger>
+                            <PopoverPortal>
+                                <PopoverContent class="tumult-reaction-popover" side="top" align="start" :side-offset="6" :collision-padding="8">
+                                    <ReactionPicker :packs="reactionPacks ?? []" @pick="react" />
+                                </PopoverContent>
+                            </PopoverPortal>
+                        </PopoverRoot>
                     </div>
                     <div
                         v-if="message.decryption === 'ok' && message.readBy.length > 0"
@@ -412,17 +451,8 @@ function cancelEdit(): void {
                             <button type="button" class="tumult-reaction-add" aria-label="Add reaction"><Icon name="emoticon-plus-outline" /></button>
                         </PopoverTrigger>
                         <PopoverPortal>
-                            <PopoverContent class="tumult-reaction-popover" side="bottom" align="end">
-                                <button
-                                    v-for="emoji in QUICK_REACTIONS"
-                                    :key="emoji"
-                                    type="button"
-                                    class="tumult-reaction-pick"
-                                    :aria-label="`React with ${emoji}`"
-                                    @click="toggle(emoji)"
-                                >
-                                    {{ emoji }}
-                                </button>
+                            <PopoverContent class="tumult-reaction-popover" side="bottom" align="end" :side-offset="4" :collision-padding="8">
+                                <ReactionPicker :packs="reactionPacks ?? []" @pick="react" />
                             </PopoverContent>
                         </PopoverPortal>
                     </PopoverRoot>
@@ -842,13 +872,21 @@ function cancelEdit(): void {
 </style>
 
 <style>
-.tumult-reaction-popover {
-    display: flex;
-    gap: var(--space-0-5);
-    padding: var(--space-1-5);
-    border: var(--border-width) solid var(--popover-border);
-    border-radius: var(--control-radius);
-    background: var(--popover-bg);
-    box-shadow: var(--popover-shadow);
+.tumult-reaction-glyph {
+    font-family: var(--font-emoji);
+    font-size: var(--reaction-glyph-size);
+    line-height: var(--leading-none);
+}
+.tumult-reaction-emote {
+    --emoji-inline-size: var(--reaction-glyph-size);
+    display: inline-flex;
+}
+.tumult-reaction-more {
+    color: var(--text-muted);
+    border-style: dashed;
+}
+.tumult-reaction-more:hover {
+    color: var(--text-primary);
+    border-color: var(--accent);
 }
 </style>

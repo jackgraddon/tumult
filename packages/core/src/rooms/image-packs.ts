@@ -1,7 +1,17 @@
 import { ClientEvent, RoomStateEvent, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
 
-import type { ImageEmoteView, ImagePackUsage, ImagePackView, Subscribable } from "../contract.ts";
+import type {
+    GlobalImagePackView,
+    ImageEmoteView,
+    ImagePackDraft,
+    ImagePackImage,
+    ImagePackUsage,
+    ImagePackView,
+    RoomImagePack,
+    Subscribable,
+} from "../contract.ts";
 import { Observable } from "../observable.ts";
+import { LEGACY_PACK, LEGACY_PINS, LEGACY_USER_PACK, STABLE_PACK, STABLE_PINS, STABLE_USER_PACK } from "./image-pack-keys.ts";
 
 /**
  * Room image packs, MSC2545 (stable since Matrix v1.19, July 2026).
@@ -15,14 +25,11 @@ import { Observable } from "../observable.ts";
  * - The legacy `im.ponies.room_emotes` / `im.ponies.emote_rooms` pair is the
  *   same model with a different shape and is still what many packs use.
  *
- * Packs are resolved nearest-source-first: the room's own packs, then packs
+ * Packs are resolved in this order: the user's personal pack (`m.image_pack`
+ * account data, legacy `im.ponies.user_emotes`), the room's own packs, packs
  * inherited through its space hierarchy, then packs the user enabled globally. Emotes are
  * filtered to one usage, so stickers reuse this whole model later.
  */
-const STABLE_PACK = "m.room.image_pack";
-const LEGACY_PACK = "im.ponies.room_emotes";
-const STABLE_PINS = "m.image_pack.rooms";
-const LEGACY_PINS = "im.ponies.emote_rooms";
 
 /** Shortcodes are grammar-checked on the way IN as well: they come from state. */
 const SHORTCODE = /^[a-zA-Z0-9_+-]{1,100}$/;
@@ -71,19 +78,76 @@ function parentSpaceIds(room: Room): string[] {
     return parents;
 }
 
-/** Parse one pack state event; `null` when it is unusable for `usage`. */
-function packFromEvent(
-    event: MatrixEvent,
-    room: Room,
+/** The declared usage list, verbatim (no defaulting): what the editor shows. */
+function declaredUsage(value: unknown): ImagePackUsage[] {
+    if (!Array.isArray(value)) return [];
+    return value.filter((entry): entry is ImagePackUsage => entry === "emoticon" || entry === "sticker");
+}
+
+/**
+ * The editable shape of one pack's content, unfiltered by usage. Images with an
+ * out-of-grammar shortcode or a non-mxc url are dropped: they could not be
+ * rendered or round-tripped, and saving the pack clears them.
+ */
+export function draftFromContent(content: Readonly<Record<string, unknown>>): ImagePackDraft {
+    const pack = asRecord(content["pack"]);
+    const images: ImagePackImage[] = [];
+    for (const [shortcode, raw] of Object.entries(asRecord(content["images"] ?? content["emotes"]))) {
+        const image = asRecord(raw);
+        const url = asString(image["url"]);
+        if (!SHORTCODE.test(shortcode) || !url.startsWith("mxc://")) continue;
+        images.push({ shortcode, url, body: asString(image["body"]), usage: declaredUsage(image["usage"]) });
+    }
+    return {
+        displayName: asString(pack["display_name"]),
+        avatarUrl: asString(pack["avatar_url"]) || null,
+        usage: declaredUsage(pack["usage"]),
+        images,
+    };
+}
+
+/**
+ * A room's live pack events by state key: stable wins over legacy under the
+ * same key (a client that upgraded its pack wrote the new event deliberately).
+ * Empty content — how a pack is deleted — counts as no pack.
+ */
+function packEvents(room: Room, stateKeys: readonly string[] | null = null): Map<string, MatrixEvent> {
+    const byKey = new Map<string, MatrixEvent>();
+    for (const type of [LEGACY_PACK, STABLE_PACK]) {
+        for (const event of room.currentState.getStateEvents(type)) {
+            if (!event || event.isRedacted()) continue;
+            const stateKey = event.getStateKey() ?? "";
+            if (stateKeys && !stateKeys.includes(stateKey)) continue;
+            if (Object.keys(asRecord(event.getContent())).length === 0) {
+                // An emptied stable pack hides the legacy one under its key.
+                if (type === STABLE_PACK) byKey.delete(stateKey);
+                continue;
+            }
+            byKey.set(stateKey, event);
+        }
+    }
+    return new Map([...byKey].sort(([a], [b]) => a.localeCompare(b)));
+}
+
+/** Where a pack came from, for {@link packFromContent}. */
+interface PackOrigin {
+    roomId: string;
+    stateKey: string;
+    /** Name used when the pack declares none. */
+    fallbackName: string;
+    source: ImagePackView["source"];
+}
+
+/** Parse one pack's content; `null` when it is unusable for `usage`. */
+function packFromContent(
+    content: Record<string, unknown>,
+    origin: PackOrigin,
     usage: ImagePackUsage,
-    source: ImagePackView["source"],
 ): ImagePackView | null {
-    if (event.isRedacted()) return null;
-    const content = asRecord(event.getContent());
     const pack = asRecord(content["pack"]);
     if (!usagesOf(pack["usage"]).includes(usage)) return null;
 
-    const displayName = asString(pack["display_name"]) || room.name || room.roomId;
+    const displayName = asString(pack["display_name"]) || origin.fallbackName;
     const avatarUrl = asString(pack["avatar_url"]);
     const emotes: ImageEmoteView[] = [];
     // MSC2545 drafts and the `im.ponies` packs in the wild name the map
@@ -99,7 +163,47 @@ function packFromEvent(
         emotes.push({ shortcode, url, body: asString(emote["body"]) || shortcode, usage, packName: displayName });
     }
     if (emotes.length === 0) return null;
-    return { roomId: room.roomId, displayName, source, avatarUrl: avatarUrl || null, emotes };
+    return {
+        roomId: origin.roomId,
+        stateKey: origin.stateKey,
+        displayName,
+        source: origin.source,
+        avatarUrl: avatarUrl || null,
+        emotes,
+    };
+}
+
+/** Parse one pack state event; `null` when it is unusable for `usage`. */
+function packFromEvent(
+    event: MatrixEvent,
+    room: Room,
+    usage: ImagePackUsage,
+    source: ImagePackView["source"],
+): ImagePackView | null {
+    if (event.isRedacted()) return null;
+    const origin = { roomId: room.roomId, stateKey: event.getStateKey() ?? "", fallbackName: room.name || room.roomId, source };
+    return packFromContent(asRecord(event.getContent()), origin, usage);
+}
+
+/** What the personal pack is called when it declares no name. */
+export const PERSONAL_PACK_NAME = "Your emoji";
+
+/**
+ * The user's personal pack content. The stable type wins whenever it EXISTS,
+ * even emptied: clearing it is how a user who migrated deletes their pack, and
+ * the legacy pack must not come back from behind it. `null` = no pack.
+ */
+function personalContent(matrix: PackMatrix): Record<string, unknown> | null {
+    const stable = matrix.getAccountData(STABLE_USER_PACK)?.getContent();
+    const content = stable ?? matrix.getAccountData(LEGACY_USER_PACK)?.getContent();
+    const record = asRecord(content);
+    return Object.keys(record).length > 0 ? record : null;
+}
+
+/** The personal pack, for the editor (unfiltered by usage). */
+export function snapshotPersonalPack(matrix: PackMatrix): ImagePackDraft | null {
+    const content = personalContent(matrix);
+    return content ? draftFromContent(content) : null;
 }
 
 /**
@@ -119,17 +223,8 @@ export function readPacks(
 ): { key: string; pack: ImagePackView }[] {
     const room = matrix.getRoom(packRoomId);
     if (!room) return [];
-    const byKey = new Map<string, MatrixEvent>();
-    for (const type of [LEGACY_PACK, STABLE_PACK]) {
-        for (const event of room.currentState.getStateEvents(type)) {
-            if (!event || event.isRedacted()) continue;
-            const stateKey = event.getStateKey() ?? "";
-            if (stateKeys && !stateKeys.includes(stateKey)) continue;
-            byKey.set(stateKey, event); // stable overwrites legacy
-        }
-    }
     const out: { key: string; pack: ImagePackView }[] = [];
-    for (const [stateKey, event] of [...byKey].sort(([a], [b]) => a.localeCompare(b))) {
+    for (const [stateKey, event] of packEvents(room, stateKeys)) {
         const pack = packFromEvent(event, room, usage, source);
         if (pack) out.push({ key: `${packRoomId}\u0000${stateKey}`, pack });
     }
@@ -158,8 +253,8 @@ export function globalPackRooms(matrix: PackMatrix): Map<string, string[]> {
 }
 
 /**
- * Resolve packs for one room: nearest source first, deduped by pack (room +
- * state key). The room's own packs, then its ancestor spaces' packs (nearer
+ * Resolve packs for one room, deduped by pack (room + state key): the user's
+ * personal pack, the room's own packs, then its ancestor spaces' packs (nearer
  * space first), then the packs the user enabled globally.
  */
 export function snapshotImagePacks(
@@ -176,6 +271,14 @@ export function snapshotImagePacks(
             out.push(pack);
         }
     };
+
+    // The user's own pack first: their emoji are the ones they reach for,
+    // and a shortcode they chose should win over a room's.
+    const personal = personalContent(matrix);
+    const own = personal
+        ? packFromContent(personal, { roomId: "", stateKey: "", fallbackName: PERSONAL_PACK_NAME, source: "personal" }, usage)
+        : null;
+    if (own) add([{ key: "personal", pack: own }]);
 
     add(readPacks(matrix, roomId, usage, "room"));
 
@@ -205,6 +308,40 @@ export function snapshotImagePacks(
     return out;
 }
 
+/** The packs `roomId` declares, for the editor. */
+export function snapshotRoomPacks(matrix: PackMatrix, roomId: string): RoomImagePack[] {
+    const room = matrix.getRoom(roomId);
+    if (!room) return [];
+    const global = globalPackRooms(matrix).get(roomId) ?? [];
+    return [...packEvents(room)].map(([stateKey, event]) => ({
+        roomId,
+        stateKey,
+        enabledEverywhere: global.includes(stateKey),
+        ...draftFromContent(asRecord(event.getContent())),
+    }));
+}
+
+/** Every pack enabled everywhere, named where its room is known. */
+export function snapshotGlobalPacks(matrix: PackMatrix): GlobalImagePackView[] {
+    const out: GlobalImagePackView[] = [];
+    for (const [roomId, stateKeys] of globalPackRooms(matrix)) {
+        const room = matrix.getRoom(roomId);
+        const events = room ? packEvents(room, stateKeys) : new Map<string, MatrixEvent>();
+        for (const stateKey of stateKeys) {
+            const event = events.get(stateKey);
+            const draft = event ? draftFromContent(asRecord(event.getContent())) : null;
+            out.push({
+                roomId,
+                stateKey,
+                displayName: draft ? draft.displayName || room?.name || null : null,
+                roomName: room?.name ?? null,
+                imageCount: draft ? draft.images.length : null,
+            });
+        }
+    }
+    return out;
+}
+
 /**
  * Per-room pack feeds, rebuilt on any invalidation signal.
  *
@@ -214,13 +351,12 @@ export function snapshotImagePacks(
  */
 export class ImagePackTracker {
     private readonly matrix: MatrixClient;
-    private readonly feeds = new Map<string, Observable<ImagePackView[]>>();
     private readonly usage: ImagePackUsage;
+    /** Every live feed by key, with how to recompute it. */
+    private readonly feeds = new Map<string, { feed: Observable<unknown>; compute: () => unknown; last: string }>();
     private readonly onRoomState: (event: MatrixEvent) => void;
     private readonly onSync: () => void;
     private readonly onAccountData: (event: MatrixEvent) => void;
-    /** Last published snapshot per room, serialised, so a no-op rebuild publishes nothing. */
-    private readonly published = new Map<string, string>();
 
     public constructor(matrix: MatrixClient, usage: ImagePackUsage = "emoticon") {
         this.matrix = matrix;
@@ -232,7 +368,9 @@ export class ImagePackTracker {
         this.onSync = () => this.rebuildAll();
         this.onAccountData = (event) => {
             const type = event.getType();
-            if (type === STABLE_PINS || type === LEGACY_PINS) this.rebuildAll();
+            if (type === STABLE_PINS || type === LEGACY_PINS || type === STABLE_USER_PACK || type === LEGACY_USER_PACK) {
+                this.rebuildAll();
+            }
         };
         this.matrix.on(RoomStateEvent.Events, this.onRoomState);
         // Account data (the global pin lists) arrives as a client event.
@@ -240,14 +378,29 @@ export class ImagePackTracker {
         this.matrix.on(ClientEvent.Sync, this.onSync);
     }
 
+    /** Resolved packs for the picker and renderer (usage-filtered). */
     public packs(roomId: string): Subscribable<ImagePackView[]> {
-        let feed = this.feeds.get(roomId);
-        if (!feed) {
-            feed = new Observable<ImagePackView[]>([]);
-            this.feeds.set(roomId, feed);
-            this.rebuild(roomId);
-        }
-        return feed;
+        return this.feed(`resolved:${roomId}`, () => snapshotImagePacks(this.matrix, roomId, this.usage));
+    }
+
+    /** Resolved sticker packs for the sticker picker (same order as `packs`). */
+    public stickerPacks(roomId: string): Subscribable<ImagePackView[]> {
+        return this.feed(`stickers:${roomId}`, () => snapshotImagePacks(this.matrix, roomId, "sticker"));
+    }
+
+    /** The packs `roomId` itself declares, for the editor. */
+    public roomPacks(roomId: string): Subscribable<RoomImagePack[]> {
+        return this.feed(`room:${roomId}`, () => snapshotRoomPacks(this.matrix, roomId));
+    }
+
+    /** Packs enabled everywhere. */
+    public globalPacks(): Subscribable<GlobalImagePackView[]> {
+        return this.feed("global", () => snapshotGlobalPacks(this.matrix));
+    }
+
+    /** The user's personal pack, for the editor. */
+    public personalPack(): Subscribable<ImagePackDraft | null> {
+        return this.feed("personal", () => snapshotPersonalPack(this.matrix));
     }
 
     public detachAll(): void {
@@ -255,22 +408,27 @@ export class ImagePackTracker {
         this.matrix.removeListener(ClientEvent.AccountData, this.onAccountData);
         this.matrix.removeListener(ClientEvent.Sync, this.onSync);
         this.feeds.clear();
-        this.published.clear();
     }
 
-    private rebuild(roomId: string): void {
-        const feed = this.feeds.get(roomId);
-        if (!feed) return;
-        // Sync fires constantly; recompute is cheap, but a fresh array identity
-        // would re-render every picker and timeline that holds the feed.
-        const next = snapshotImagePacks(this.matrix, roomId, this.usage);
-        const key = JSON.stringify(next);
-        if (this.published.get(roomId) === key) return;
-        this.published.set(roomId, key);
-        feed.set(next);
+    private feed<T>(key: string, compute: () => T): Subscribable<T> {
+        let entry = this.feeds.get(key);
+        if (!entry) {
+            const value = compute();
+            entry = { feed: new Observable<unknown>(value), compute, last: JSON.stringify(value) };
+            this.feeds.set(key, entry);
+        }
+        return entry.feed as Observable<T>;
     }
 
     private rebuildAll(): void {
-        for (const roomId of this.feeds.keys()) this.rebuild(roomId);
+        // Sync fires constantly; recompute is cheap, but a fresh array identity
+        // would re-render every picker and timeline that holds the feed.
+        for (const entry of this.feeds.values()) {
+            const next = entry.compute();
+            const serial = JSON.stringify(next);
+            if (serial === entry.last) continue;
+            entry.last = serial;
+            entry.feed.set(next);
+        }
     }
 }

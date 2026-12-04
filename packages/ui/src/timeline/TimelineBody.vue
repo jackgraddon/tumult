@@ -4,6 +4,8 @@ import type {
     AttachmentSendResult,
     ChatClient,
     EmoteRef,
+    ImageEmoteView,
+    ImagePackView,
     MessageView,
     OutgoingAttachment,
     Subscribable,
@@ -11,6 +13,7 @@ import type {
     ThreadSummary,
 } from "@tumult/core";
 
+import { reportError } from "@tumult/core/errors";
 import { useSubscribable } from "../subscribable.ts";
 import { useFeedsReady } from "../feedsReady.ts";
 import { useRoomPower } from "../members/power.ts";
@@ -118,11 +121,35 @@ async function loadMore(): Promise<boolean> {
     return props.client.loadMore(props.roomId);
 }
 
-async function toggleReaction(targetEventId: string, emoji: string): Promise<void> {
+/**
+ * The room's custom packs for the reaction picker. `imagePacks()` throws
+ * before `start()`, which just means "no custom emotes" until the next room.
+ */
+const reactionPacks = shallowRef<readonly ImagePackView[]>([]);
+let reactionPackSub: Subscription | null = null;
+watch(
+    () => props.roomId,
+    (roomId) => {
+        reactionPackSub?.unsubscribe();
+        reactionPackSub = null;
+        reactionPacks.value = [];
+        try {
+            const feed = props.client.imagePacks(roomId);
+            reactionPacks.value = feed.get();
+            reactionPackSub = feed.subscribe((next) => (reactionPacks.value = next));
+        } catch {
+            // Not started yet.
+        }
+    },
+    { immediate: true },
+);
+onScopeDispose(() => reactionPackSub?.unsubscribe());
+
+async function toggleReaction(targetEventId: string, emoji: string, shortcode?: string): Promise<void> {
     // Failure surfaces on the next rebuild (or not at all for a no-op);
     // log instead of leaving an unhandled rejection.
     try {
-        await props.client.toggleReaction(props.roomId, targetEventId, emoji);
+        await props.client.toggleReaction(props.roomId, targetEventId, emoji, shortcode);
     } catch (error) {
         console.error("[tumult] reaction failed", error);
     }
@@ -195,6 +222,15 @@ async function onSend(body: string, emotes: EmoteRef[] = []): Promise<void> {
     }
 }
 
+/** A sticker goes out as its own `m.sticker` event; a failure shows on its echo. */
+async function onSticker(sticker: ImageEmoteView): Promise<void> {
+    try {
+        await props.client.sendSticker(props.roomId, sticker);
+    } catch (error) {
+        reportError(error, "Couldn't send the sticker");
+    }
+}
+
 /**
  * The tray's send: the reply target travels with it like a text send. Errors
  * are not caught here — the composer keeps failed files in its tray, which is
@@ -226,6 +262,7 @@ function sendAttachments(
             :power="power"
             :load-more="loadMore"
             :on-toggle-reaction="toggleReaction"
+            :reaction-packs="reactionPacks"
             :on-read-latest="readLatest"
             :own-user-id="session?.userId"
             :on-edit-message="editMessage"
@@ -242,6 +279,7 @@ function sendAttachments(
             :client="props.client"
             :reply-to="replyTo"
             @send="onSend"
+            @sticker="onSticker"
             :send-attachments="sendAttachments"
             @cancel-reply="cancelReply"
         />

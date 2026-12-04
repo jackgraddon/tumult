@@ -33,7 +33,7 @@ import { Component, ComputedRef, InjectionKey, Ref } from 'vue';
  * against this at install (see `@tumult/ui`'s `checkManifestCompatibility`),
  * so it must stay a value module: nothing in it may import the SDK.
  */
-export declare const CONTRACT_VERSION = "1.11.0";
+export declare const CONTRACT_VERSION = "1.12.0";
 /** Cancels a subscription created by {@link Subscribable.subscribe}. */
 export interface Subscription {
 	unsubscribe(): void;
@@ -144,9 +144,18 @@ export interface ReplyView {
 }
 /** One grouped emoji annotation: count across senders, flag for our own. */
 export interface ReactionView {
+	/**
+	 * The annotation key: a unicode emoji, or an `mxc://` URI for a custom
+	 * emote reaction (MSC4027). Render an `mxc://` key as an image.
+	 */
 	emoji: string;
 	count: number;
 	ownReacted: boolean;
+	/**
+	 * For a custom emote reaction, the shortcode (no colons) a sender attached,
+	 * as a label; `null` for unicode keys or when no sender named it.
+	 */
+	shortcode: string | null;
 }
 type ImagePackUsage = "emoticon" | "sticker";
 interface ImageEmoteView {
@@ -163,16 +172,54 @@ interface ImageEmoteView {
 interface ImagePackView {
 	/** Room that DECLARES the pack (not the room it was resolved for). */
 	roomId: string;
+	/** State key of the pack within its room; a room may declare several. */
+	stateKey: string;
 	/** Pack display name, falling back to the declaring room's name or id. */
 	displayName: string;
 	/**
-	 * How this pack reached the room: the room's own pack, one the user
-	 * enabled globally, or one inherited through the space hierarchy.
+	 * How this pack reached the room: the user's personal pack, the room's
+	 * own pack, one inherited through the space hierarchy, or one the user
+	 * enabled globally. A `personal` pack has `roomId` and `stateKey` `""`:
+	 * it lives in account data, not in a room.
 	 */
-	source: "global" | "room" | "space";
+	source: "personal" | "global" | "room" | "space";
 	/** Pack avatar as `mxc://`, when it declares one. */
 	avatarUrl: string | null;
 	emotes: ImageEmoteView[];
+}
+interface ImagePackImage {
+	/** Shortcode without colons. Grammar: `[a-zA-Z0-9_+-]{1,100}`. */
+	shortcode: string;
+	/** `mxc://` URI, from {@link ChatClient.uploadImagePackImage}. */
+	url: string;
+	/** Label / alt text; `""` means the shortcode is the label. */
+	body: string;
+	/** Per-image usage; empty inherits the pack's. */
+	usage: ImagePackUsage[];
+}
+interface ImagePackDraft {
+	/** `""` falls back to the room's name for readers. */
+	displayName: string;
+	avatarUrl: string | null;
+	/** What the whole pack is for; empty means both emoticon and sticker. */
+	usage: ImagePackUsage[];
+	images: ImagePackImage[];
+}
+interface RoomImagePack extends ImagePackDraft {
+	roomId: string;
+	stateKey: string;
+	/** Whether the user enabled it everywhere (`m.image_pack.rooms`). */
+	enabledEverywhere: boolean;
+}
+interface GlobalImagePackView {
+	roomId: string;
+	stateKey: string;
+	/** Pack display name, when the pack's room state is available. */
+	displayName: string | null;
+	/** Name of the room declaring it, when that room is known. */
+	roomName: string | null;
+	/** How many images the pack holds; `null` when its state is unavailable. */
+	imageCount: number | null;
 }
 interface EmoteRef {
 	shortcode: string;
@@ -721,6 +768,35 @@ export interface ChatClient {
 	 */
 	imagePacks(roomId: string): Subscribable<ImagePackView[]>;
 	/**
+	 * The packs `roomId` itself declares, every usage, for editing — one per
+	 * state key, sorted by state key. Same-instance-per-room rule as
+	 * `timeline()`.
+	 */
+	roomImagePacks(roomId: string): Subscribable<RoomImagePack[]>;
+	/** Packs the user enabled everywhere, in account-data order. */
+	globalImagePacks(): Subscribable<GlobalImagePackView[]>;
+	/**
+	 * Write one pack as `m.room.image_pack` state under `stateKey`; `null`
+	 * deletes it (an empty state event — state cannot be removed). Needs
+	 * {@link canEditImagePacks}. Rejects, naming the shortcode, when an image
+	 * has an invalid or duplicate shortcode or a non-`mxc://` url. Writing a
+	 * pack that so far only existed as legacy `im.ponies.room_emotes` upgrades
+	 * it: the stable event wins under the same state key.
+	 */
+	saveImagePack(roomId: string, stateKey: string, pack: ImagePackDraft | null): Promise<void>;
+	/** Upload one image for a pack and return its `mxc://` URI. */
+	uploadImagePackImage(file: Blob): Promise<string>;
+	/** Enable or disable a room's pack everywhere (`m.image_pack.rooms`). */
+	setImagePackEverywhere(roomId: string, stateKey: string, enabled: boolean): Promise<void>;
+	/**
+	 * The user's personal pack (`m.image_pack` account data, legacy
+	 * `im.ponies.user_emotes`): usable in every room, visible only to them
+	 * until they send one. `null` when they have none.
+	 */
+	personalImagePack(): Subscribable<ImagePackDraft | null>;
+	/** Replace the personal pack; `null` removes it. Rejects like {@link saveImagePack}. */
+	savePersonalImagePack(pack: ImagePackDraft | null): Promise<void>;
+	/**
 	 * Send one plaintext message. `replyToEventId`, when given, makes it a
 	 * rich reply: `m.relates_to.m.in_reply_to` on the wire plus a `> `-quoted
 	 * fallback body for clients that don't understand relations.
@@ -767,8 +843,23 @@ export interface ChatClient {
 	 * Toggle our `emoji` reaction on a message: sends `m.reaction` when we
 	 * haven't reacted, redacts our reaction when we have. The feed maps the
 	 * result; the returned promise only signals the request finished.
+	 *
+	 * A custom emote reaction (MSC4027) passes the emote's `mxc://` URI as
+	 * `emoji` and its shortcode (no colons), which is sent alongside so other
+	 * clients can label it.
 	 */
-	toggleReaction(roomId: string, targetEventId: string, emoji: string): Promise<void>;
+	toggleReaction(roomId: string, targetEventId: string, emoji: string, shortcode?: string): Promise<void>;
+	/**
+	 * Sticker packs for a room (packs whose usage includes `sticker`), resolved
+	 * in the same order as {@link imagePacks}.
+	 */
+	stickerPacks(roomId: string): Subscribable<ImagePackView[]>;
+	/**
+	 * Send one pack image as an `m.sticker` event. The message appears in the
+	 * timeline as `type: "m.sticker"` with `content.url` (`mxc://`) and, when
+	 * the pack declares them, `content.info.w`/`h`.
+	 */
+	sendSticker(roomId: string, sticker: ImageEmoteView): Promise<void>;
 	/**
 	 * Replace our message's body via `m.replace`. Only our own messages can
 	 * be edited; the feed applies the latest edit from the sender.

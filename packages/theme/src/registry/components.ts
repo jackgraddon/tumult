@@ -155,5 +155,13 @@ export const COMPONENT_TOKENS: TokenDef[] = [
     { name: "emoji-picker-cell-size", tier: "component", kind: "size", description: "Minimum side of one square emoji cell in the picker grid." },
     { name: "emoji-picker-glyph-size", tier: "component", kind: "size", description: "Size of one emoji (or custom emote) inside a picker cell." },
     { name: "emoji-picker-preview-size", tier: "component", kind: "size", description: "Size of the highlighted emoji in the picker's preview footer." },
+    { name: "emoji-pack-dialog-width", tier: "component", kind: "layout", description: "Width of the room emoji-pack manager dialog before viewport clamp." },
+    { name: "emoji-pack-list-width", tier: "component", kind: "layout", description: "Width of the pack list column in the emoji-pack manager." },
+    { name: "emoji-pack-tile-width", tier: "component", kind: "size", description: "Minimum width of one image tile in the emoji-pack editor grid." },
+    { name: "emoji-pack-image-size", tier: "component", kind: "size", description: "Side of one emote preview in the emoji-pack editor." },
+    { name: "emoji-personal-pack-min-height", tier: "component", kind: "size", description: "Minimum height of the personal emoji pack editor on the Emoji settings page." },
+    { name: "reaction-glyph-size", tier: "component", kind: "size", description: "Size of the emoji or custom emote inside a reaction chip." },
+    { name: "sticker-size", tier: "component", kind: "size", description: "Side of the box a sticker message is drawn in (it keeps its aspect inside)." },
+    { name: "sticker-picker-cell-size", tier: "component", kind: "size", description: "Side of one sticker tile in the sticker picker." },
     { name: "emoji-suggestion-max-height", tier: "component", kind: "size", description: "Height cap of the composer's inline shortcode suggestions." },
 ];

@@ -320,6 +320,14 @@
     "emoji-picker-cell-size": "40px",
     "emoji-picker-glyph-size": "1.625rem",
     "emoji-picker-preview-size": "2rem",
+    "emoji-pack-dialog-width": "46rem",
+    "emoji-pack-list-width": "12rem",
+    "emoji-pack-tile-width": "7.5rem",
+    "emoji-pack-image-size": "48px",
+    "emoji-personal-pack-min-height": "14rem",
+    "reaction-glyph-size": "1.125rem",
+    "sticker-size": "160px",
+    "sticker-picker-cell-size": "88px",
     "emoji-suggestion-max-height": "14rem"
   },
   "modes": {

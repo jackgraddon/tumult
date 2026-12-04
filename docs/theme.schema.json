@@ -1295,6 +1295,38 @@
                     "type": "string",
                     "description": "Size of the highlighted emoji in the picker's preview footer."
                 },
+                "emoji-pack-dialog-width": {
+                    "type": "string",
+                    "description": "Width of the room emoji-pack manager dialog before viewport clamp."
+                },
+                "emoji-pack-list-width": {
+                    "type": "string",
+                    "description": "Width of the pack list column in the emoji-pack manager."
+                },
+                "emoji-pack-tile-width": {
+                    "type": "string",
+                    "description": "Minimum width of one image tile in the emoji-pack editor grid."
+                },
+                "emoji-pack-image-size": {
+                    "type": "string",
+                    "description": "Side of one emote preview in the emoji-pack editor."
+                },
+                "emoji-personal-pack-min-height": {
+                    "type": "string",
+                    "description": "Minimum height of the personal emoji pack editor on the Emoji settings page."
+                },
+                "reaction-glyph-size": {
+                    "type": "string",
+                    "description": "Size of the emoji or custom emote inside a reaction chip."
+                },
+                "sticker-size": {
+                    "type": "string",
+                    "description": "Side of the box a sticker message is drawn in (it keeps its aspect inside)."
+                },
+                "sticker-picker-cell-size": {
+                    "type": "string",
+                    "description": "Side of one sticker tile in the sticker picker."
+                },
                 "emoji-suggestion-max-height": {
                     "type": "string",
                     "description": "Height cap of the composer's inline shortcode suggestions."
@@ -2579,6 +2611,38 @@
                     "emoji-picker-preview-size": {
                         "type": "string",
                         "description": "Size of the highlighted emoji in the picker's preview footer."
+                    },
+                    "emoji-pack-dialog-width": {
+                        "type": "string",
+                        "description": "Width of the room emoji-pack manager dialog before viewport clamp."
+                    },
+                    "emoji-pack-list-width": {
+                        "type": "string",
+                        "description": "Width of the pack list column in the emoji-pack manager."
+                    },
+                    "emoji-pack-tile-width": {
+                        "type": "string",
+                        "description": "Minimum width of one image tile in the emoji-pack editor grid."
+                    },
+                    "emoji-pack-image-size": {
+                        "type": "string",
+                        "description": "Side of one emote preview in the emoji-pack editor."
+                    },
+                    "emoji-personal-pack-min-height": {
+                        "type": "string",
+                        "description": "Minimum height of the personal emoji pack editor on the Emoji settings page."
+                    },
+                    "reaction-glyph-size": {
+                        "type": "string",
+                        "description": "Size of the emoji or custom emote inside a reaction chip."
+                    },
+                    "sticker-size": {
+                        "type": "string",
+                        "description": "Side of the box a sticker message is drawn in (it keeps its aspect inside)."
+                    },
+                    "sticker-picker-cell-size": {
+                        "type": "string",
+                        "description": "Side of one sticker tile in the sticker picker."
                     },
                     "emoji-suggestion-max-height": {
                         "type": "string",
@@ -3865,6 +3929,38 @@
                     "emoji-picker-preview-size": {
                         "type": "string",
                         "description": "Size of the highlighted emoji in the picker's preview footer."
+                    },
+                    "emoji-pack-dialog-width": {
+                        "type": "string",
+                        "description": "Width of the room emoji-pack manager dialog before viewport clamp."
+                    },
+                    "emoji-pack-list-width": {
+                        "type": "string",
+                        "description": "Width of the pack list column in the emoji-pack manager."
+                    },
+                    "emoji-pack-tile-width": {
+                        "type": "string",
+                        "description": "Minimum width of one image tile in the emoji-pack editor grid."
+                    },
+                    "emoji-pack-image-size": {
+                        "type": "string",
+                        "description": "Side of one emote preview in the emoji-pack editor."
+                    },
+                    "emoji-personal-pack-min-height": {
+                        "type": "string",
+                        "description": "Minimum height of the personal emoji pack editor on the Emoji settings page."
+                    },
+                    "reaction-glyph-size": {
+                        "type": "string",
+                        "description": "Size of the emoji or custom emote inside a reaction chip."
+                    },
+                    "sticker-size": {
+                        "type": "string",
+                        "description": "Side of the box a sticker message is drawn in (it keeps its aspect inside)."
+                    },
+                    "sticker-picker-cell-size": {
+                        "type": "string",
+                        "description": "Side of one sticker tile in the sticker picker."
                     },
                     "emoji-suggestion-max-height": {
                         "type": "string",

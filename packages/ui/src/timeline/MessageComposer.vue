@@ -6,6 +6,7 @@ import type {
     AttachmentSendResult,
     ChatClient,
     EmoteRef,
+    ImageEmoteView,
     ImagePackView,
     MessageView,
     OutgoingAttachment,
@@ -13,6 +14,7 @@ import type {
 } from "@tumult/core";
 
 import EmojiPicker from "../emoji/EmojiPicker.vue";
+import StickerPicker from "../emoji/StickerPicker.vue";
 import EmoteImage from "../emoji/EmoteImage.vue";
 import { loadEmojiData } from "../emoji/data.ts";
 import { recordRecent } from "../emoji/preferences.ts";
@@ -54,6 +56,8 @@ const emit = defineEmits<{
      * in it. Listeners that take only `body` keep working.
      */
     send: [body: string, emotes: EmoteRef[]];
+    /** A sticker picked from the sticker picker: sent at once, as its own event. */
+    sticker: [sticker: ImageEmoteView];
     cancelReply: [];
 }>();
 
@@ -227,6 +231,34 @@ watch(
 );
 onScopeDispose(() => packSub?.unsubscribe());
 const customEmotes = computed(() => customCandidates(packs.value));
+
+/** Sticker packs: the same packs, read for `sticker` usage. */
+const stickerPacks = shallowRef<readonly ImagePackView[]>([]);
+let stickerSub: Subscription | null = null;
+watch(
+    () => [props.client, props.roomId] as const,
+    ([client, roomId]) => {
+        stickerSub?.unsubscribe();
+        stickerSub = null;
+        stickerPacks.value = [];
+        if (!client || !roomId) return;
+        try {
+            const feed = client.stickerPacks(roomId);
+            stickerPacks.value = feed.get();
+            stickerSub = feed.subscribe((next) => (stickerPacks.value = next));
+        } catch {
+            // Not started yet.
+        }
+    },
+    { immediate: true },
+);
+onScopeDispose(() => stickerSub?.unsubscribe());
+const stickerOpen = ref(false);
+
+function onStickerPick(sticker: ImageEmoteView): void {
+    stickerOpen.value = false;
+    emit("sticker", sticker);
+}
 
 /**
  * Custom emotes chosen from the picker or the suggestion list, by shortcode.
@@ -731,6 +763,25 @@ function onDrop(event: DragEvent): void {
                 @keydown="onComposerKeydown"
                 @blur="dismissedAt = token?.start ?? null"
             />
+            <PopoverRoot v-if="props.client && props.roomId" v-model:open="stickerOpen">
+                <PopoverTrigger as-child>
+                    <button
+                        type="button"
+                        class="tumult-composer-action tumult-composer-sticker-trigger"
+                        title="Stickers"
+                        aria-label="Stickers"
+                        :disabled="disabled"
+                        @mousedown.prevent
+                    >
+                        <Icon name="sticker-emoji" />
+                    </button>
+                </PopoverTrigger>
+                <PopoverPortal>
+                    <PopoverContent class="tumult-sticker-popover" side="top" align="end" :side-offset="8">
+                        <StickerPicker :packs="stickerPacks" @pick="onStickerPick" />
+                    </PopoverContent>
+                </PopoverPortal>
+            </PopoverRoot>
             <PopoverRoot v-model:open="pickerOpen">
                 <PopoverTrigger as-child>
                     <button

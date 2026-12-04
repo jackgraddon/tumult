@@ -18,16 +18,15 @@ import type { CustomEmoteCandidate, EmojiSuggestion } from "./shortcode.ts";
  * the popover it lives in, because the composer and the reaction bar anchor it
  * differently.
  *
- * `mode: "reaction"` hides custom emotes on purpose: custom-emoji REACTIONS are
- * MSC4027, which is not stable, so offering one would send a key other clients
- * do not understand.
+ * `mode: "reaction"` offers custom emotes too: a custom reaction keys on the
+ * emote's `mxc://` URI (MSC4027), which Element, Cinny and Beeper render.
  *
  * Every pick is emitted as an {@link EmojiSuggestion}, the same shape the
  * composer's inline autocomplete produces, so both paths insert identically.
  * A unicode pick carries the character at the current skin tone.
  */
 const props = defineProps<{
-    /** Custom packs for the room; ignored in reaction mode. */
+    /** Custom packs for the room. */
     packs?: readonly ImagePackView[];
     mode?: "composer" | "reaction";
 }>();
@@ -97,7 +96,7 @@ onMounted(() => {
 });
 
 const custom = computed<CustomEmoteCandidate[]>(() =>
-    props.mode === "reaction" ? [] : customCandidates(props.packs ?? []),
+    customCandidates(props.packs ?? []),
 );
 
 const query = computed(() => search.value.trim().toLowerCase().replace(/^:|:$/g, ""));
@@ -153,7 +152,7 @@ const sections = computed<Section[]>(() => {
             raw.push({ key: "recent", label: "Recently used", icon: "clock-outline", items: recentItems.value });
         }
         // One section per pack, so a room with several packs reads as several.
-        const packs = props.mode === "reaction" ? [] : (props.packs ?? []);
+        const packs = props.packs ?? [];
         const seen = new Set<string>();
         packs.forEach((pack, index) => {
             const items = pack.emotes

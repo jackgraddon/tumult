@@ -36,6 +36,7 @@ import { WorkspacePanesKey, WorkspacePanesRegistry } from "../panes/registry.ts"
 import { useSubscribable } from "../subscribable.ts";
 import TextMessage from "../timeline/renderers/TextMessage.vue";
 import MediaMessage from "../timeline/renderers/MediaMessage.vue";
+import StickerMessage from "../timeline/renderers/StickerMessage.vue";
 import ConnectionBanner from "./ConnectionBanner.vue";
 import GuildRail from "../rail/GuildRail.vue";
 import UserBar from "../rail/UserBar.vue";
@@ -69,6 +70,8 @@ import ExploreRoomsDialog from "../rooms/ExploreRoomsDialog.vue";
 import InviteDialog from "../rooms/InviteDialog.vue";
 import LeaveConfirmDialog from "../rooms/LeaveConfirmDialog.vue";
 import RoomSettingsDialog from "../rooms/RoomSettingsDialog.vue";
+import EmojiPacksDialog from "../emoji/EmojiPacksDialog.vue";
+import EmojiTab from "../settings/EmojiTab.vue";
 import ModerationConfirmDialog from "../members/ModerationConfirmDialog.vue";
 import PowerLevelDialog from "../members/PowerLevelDialog.vue";
 import SettingsDialog from "../settings/SettingsDialog.vue";
@@ -418,6 +421,7 @@ plugins.addRenderer("m.room.message", {
     match: (m) => typeof m.content["msgtype"] === "string" && mediaTypes.has(m.content["msgtype"]),
 });
 plugins.addRenderer("m.room.message", { component: TextMessage, priority: 0 });
+plugins.addRenderer("m.sticker", { component: StickerMessage, priority: 0 });
 
 // The first-party activity renderer outranks any plugin's renderer for the
 // same profile field, so a leftover Rich Presence plugin cannot restyle or
@@ -483,6 +487,14 @@ if (tryUseTheme()) {
         section: "app",
     });
 }
+
+plugins.addSettingsTab({
+    id: "cc.jackg.tumult.emoji",
+    title: "Emoji",
+    component: EmojiTab,
+    section: "app",
+    priority: 6,
+});
 
 // The updater is desktop-only and bridge-gated: dev/unpackaged builds still
 // see the page (with an honest "installed builds" note), but a web tab gets no
@@ -737,6 +749,17 @@ function spaceDescendantChannels(spaceId: string): string[] {
 function closeSettings(): void {
     settingsOpen.value = false;
     settingsRoomId.value = null;
+}
+
+/** Room whose emoji packs are being managed (opened from its settings). */
+const emojiPacksRoomId = ref<string | null>(null);
+const emojiPacksRoom = computed(() =>
+    emojiPacksRoomId.value ? roomsById.value.get(emojiPacksRoomId.value) : undefined,
+);
+function openEmojiPacks(): void {
+    const room = settingsRoom.value;
+    closeSettings();
+    if (room) emojiPacksRoomId.value = room.id;
 }
 
 function openCreateChannel(): void {
@@ -1112,6 +1135,14 @@ const threadsEnabled = computed(() => connection.value === "syncing" && props.cl
             :open="settingsOpen && settingsRoom !== undefined"
             :room="settingsRoom"
             @close="closeSettings"
+            @manage-emoji="openEmojiPacks"
+        />
+        <EmojiPacksDialog
+            :client="client"
+            :open="emojiPacksRoomId !== null"
+            :room-id="emojiPacksRoomId ?? undefined"
+            :room-name="emojiPacksRoom?.name ?? ''"
+            @close="emojiPacksRoomId = null"
         />
         <SettingsDialog
             :client="client"

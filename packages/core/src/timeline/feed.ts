@@ -19,6 +19,7 @@ import type {
     Subscribable,
 } from "../contract.ts";
 import { collectEdits } from "../rooms/edits.ts";
+import { reactionShortcode } from "../rooms/reactions.ts";
 import { Observable } from "../observable.ts";
 import { mapEvent, type MappableEvent } from "./map.ts";
 import { capOrphans, collectRelatedEvents, mergeRelatedEvents } from "./relatedEvents.ts";
@@ -89,7 +90,11 @@ function sameReply(a: ReplyView | null, b: ReplyView | null): boolean {
 function sameReactions(a: readonly ReactionView[], b: readonly ReactionView[]): boolean {
     if (a.length !== b.length) return false;
     return a.every(
-        (r, i) => r.emoji === b[i]?.emoji && r.count === b[i]?.count && r.ownReacted === b[i]?.ownReacted,
+        (r, i) =>
+            r.emoji === b[i]?.emoji &&
+            r.count === b[i]?.count &&
+            r.ownReacted === b[i]?.ownReacted &&
+            r.shortcode === b[i]?.shortcode,
     );
 }
 
@@ -165,6 +170,23 @@ export function applyReplyQuotes(messages: readonly MessageView[]): void {
             body: target.body,
         };
     }
+}
+
+/**
+ * Shortcodes senders attached to custom emote reactions (MSC4027), by `mxc://`
+ * key. The first label seen wins: one image is one emote, whatever a later
+ * sender calls it. Exported for tests.
+ */
+export function collectReactionShortcodes(events: readonly MatrixEvent[]): ReadonlyMap<string, string> {
+    const out = new Map<string, string>();
+    for (const event of events) {
+        if (event.getType() !== EventType.Reaction || event.isRedacted()) continue;
+        const key = event.getRelation()?.key;
+        if (!key?.startsWith("mxc://") || out.has(key)) continue;
+        const code = reactionShortcode(event.getContent());
+        if (code) out.set(key, code);
+    }
+    return out;
 }
 
 /** Aggregate non-redacted `m.reaction` annotations by target event id. Exported for tests. */
@@ -444,6 +466,7 @@ export class TimelineFeed {
         const events = room.getLiveTimeline().getEvents();
         const ownUserId = this.matrix.getUserId() ?? "";
         const annotations = collectReactions(events);
+        const reactionCodes = collectReactionShortcodes(events);
         const edits = collectEdits(events);
         const related = collectRelatedEvents(events);
         const byId = new Map<string, MatrixEvent>();
@@ -495,6 +518,7 @@ export class TimelineFeed {
                                 emoji,
                                 count: senders.size,
                                 ownReacted: senders.has(ownUserId),
+                                shortcode: reactionCodes.get(emoji) ?? null,
                             }),
                         )
                         .sort((a, b) => (a.emoji < b.emoji ? -1 : 1));

@@ -11,7 +11,7 @@ the token — an installed theme is a sparse overlay on this document (see
 references rather than colours: overriding the primitive they point at moves
 everything built on it.
 
-**319 tokens** — 93 primitives, 111 semantic, 115 component.
+**327 tokens** — 93 primitives, 111 semantic, 123 component.
 
 ## Primitives
 
@@ -345,4 +345,12 @@ everything built on it.
 | `--emoji-picker-cell-size` | size | `40px` | Minimum side of one square emoji cell in the picker grid. |
 | `--emoji-picker-glyph-size` | size | `1.625rem` | Size of one emoji (or custom emote) inside a picker cell. |
 | `--emoji-picker-preview-size` | size | `2rem` | Size of the highlighted emoji in the picker's preview footer. |
+| `--emoji-pack-dialog-width` | layout | `46rem` | Width of the room emoji-pack manager dialog before viewport clamp. |
+| `--emoji-pack-list-width` | layout | `12rem` | Width of the pack list column in the emoji-pack manager. |
+| `--emoji-pack-tile-width` | size | `7.5rem` | Minimum width of one image tile in the emoji-pack editor grid. |
+| `--emoji-pack-image-size` | size | `48px` | Side of one emote preview in the emoji-pack editor. |
+| `--emoji-personal-pack-min-height` | size | `14rem` | Minimum height of the personal emoji pack editor on the Emoji settings page. |
+| `--reaction-glyph-size` | size | `1.125rem` | Size of the emoji or custom emote inside a reaction chip. |
+| `--sticker-size` | size | `160px` | Side of the box a sticker message is drawn in (it keeps its aspect inside). |
+| `--sticker-picker-cell-size` | size | `88px` | Side of one sticker tile in the sticker picker. |
 | `--emoji-suggestion-max-height` | size | `14rem` | Height cap of the composer's inline shortcode suggestions. |

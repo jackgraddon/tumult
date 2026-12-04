@@ -2,7 +2,14 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { MatrixEvent, Room } from "matrix-js-sdk";
 
-import { globalPackRooms, snapshotImagePacks, type PackMatrix } from "../src/rooms/image-packs.ts";
+import {
+    globalPackRooms,
+    snapshotGlobalPacks,
+    snapshotImagePacks,
+    snapshotPersonalPack,
+    snapshotRoomPacks,
+    type PackMatrix,
+} from "../src/rooms/image-packs.ts";
 
 interface StateFixture {
     type: string;
@@ -122,5 +129,69 @@ describe("globalPackRooms", () => {
             "im.ponies.emote_rooms": { rooms: { "!b": { "": {} } } },
         });
         assert.deepEqual([...globalPackRooms(m)], [["!a", ["", "k"]]]);
+    });
+});
+
+describe("editor snapshots", () => {
+    const m = matrix(
+        [
+            room("!r", "Room", [
+                { type: "im.ponies.room_emotes", stateKey: "", content: pack({ old: { url: "mxc://ex/old" } }) },
+                { type: "m.room.image_pack", stateKey: "", content: {} },
+                {
+                    type: "m.room.image_pack",
+                    stateKey: "cats",
+                    content: pack({ s: { url: "mxc://ex/s", usage: ["sticker"], body: "S" } }, { display_name: "Cats", usage: ["sticker"] }),
+                },
+            ]),
+        ],
+        { "m.image_pack.rooms": { rooms: { "!r": { cats: {} }, "!gone": { "": {} } } } },
+    );
+
+    it("lists declared packs unfiltered; an emptied stable pack hides its legacy one", () => {
+        assert.deepEqual(snapshotRoomPacks(m, "!r"), [
+            {
+                roomId: "!r",
+                stateKey: "cats",
+                enabledEverywhere: true,
+                displayName: "Cats",
+                avatarUrl: null,
+                usage: ["sticker"],
+                images: [{ shortcode: "s", url: "mxc://ex/s", body: "S", usage: ["sticker"] }],
+            },
+        ]);
+    });
+
+    it("names global packs where their room is known", () => {
+        assert.deepEqual(snapshotGlobalPacks(m), [
+            { roomId: "!r", stateKey: "cats", displayName: "Cats", roomName: "Room", imageCount: 1 },
+            { roomId: "!gone", stateKey: "", displayName: null, roomName: null, imageCount: null },
+        ]);
+    });
+});
+
+describe("personal pack", () => {
+    const own = pack({ mine: { url: "mxc://ex/mine" } });
+
+    it("resolves first, before the room's own packs, with an empty room id", () => {
+        const m = matrix([room("!r", "Room", [{ type: "m.room.image_pack", stateKey: "", content: pack({ r: { url: "mxc://ex/r" } }) }])], {
+            "m.image_pack": own,
+        });
+        const packs = snapshotImagePacks(m, "!r", "emoticon");
+        assert.deepEqual(
+            packs.map((p) => [p.source, p.roomId, p.displayName]),
+            [
+                ["personal", "", "Your emoji"],
+                ["room", "!r", "Room"],
+            ],
+        );
+    });
+
+    it("reads the legacy pack until a stable one exists, and an emptied stable one hides it", () => {
+        const legacy = { "im.ponies.user_emotes": pack({ old: { url: "mxc://ex/old" } }, { display_name: "Old" }) };
+        assert.equal(snapshotPersonalPack(matrix([], legacy))?.displayName, "Old");
+        assert.equal(snapshotPersonalPack(matrix([], { ...legacy, "m.image_pack": own }))?.images[0]?.shortcode, "mine");
+        assert.equal(snapshotPersonalPack(matrix([], { ...legacy, "m.image_pack": {} })), null);
+        assert.equal(snapshotImagePacks(matrix([room("!r", "Room", [])], { ...legacy, "m.image_pack": {} }), "!r", "emoticon").length, 0);
     });
 });
