@@ -983,7 +983,9 @@ describe("desktop app (fake mode)", { timeout: 180_000 }, () => {
             if (message.text() === "smoke-quit-flush") flushed.push(message.text());
         });
         await page.evaluate(() => {
-            window.tumultNative?.onQuit?.(() => console.log("smoke-quit-flush"));
+            (window as unknown as { tumultNative?: { onQuit?(cb: () => void): void } }).tumultNative?.onQuit?.(() =>
+                console.log("smoke-quit-flush"),
+            );
         });
 
         const closed = new Promise<void>((resolve) => app.once("close", () => resolve()));
