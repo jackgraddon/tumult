@@ -86,7 +86,7 @@ import { TypingTracker } from "./typing/tracker.ts";
 import { ThreadTracker } from "./threads/tracker.ts";
 import { MembersTracker } from "./rooms/members.ts";
 import { banMember, kickMember, PowerLevelsTracker, setMemberPowerLevel, unbanMember } from "./rooms/moderation.ts";
-import { ImagePackTracker } from "./rooms/image-packs.ts";
+import { currentPackContent, declaredImageInfo, ImagePackTracker } from "./rooms/image-packs.ts";
 import { savePersonalImagePack, saveImagePack, setImagePackEverywhere, uploadImagePackImage } from "./rooms/image-pack-writes.ts";
 import type { PackWriter } from "./rooms/image-pack-writes.ts";
 import { MediaResolver } from "./media/resolver.ts";
@@ -772,7 +772,8 @@ export class MatrixChatClient implements ChatClient {
     public async saveImagePack(roomId: string, stateKey: string, pack: ImagePackDraft | null): Promise<void> {
         const client = this.matrix;
         if (!client) throw new Error("Cannot save an emoji pack before start()");
-        await saveImagePack(client as unknown as PackWriter, roomId, stateKey, pack);
+        const previous = currentPackContent(client, roomId, stateKey);
+        await saveImagePack(client as unknown as PackWriter, roomId, stateKey, pack, previous);
     }
 
     public async uploadImagePackImage(file: Blob): Promise<string> {
@@ -871,7 +872,10 @@ export class MatrixChatClient implements ChatClient {
     public async sendSticker(roomId: string, sticker: ImageEmoteView): Promise<void> {
         const client = this.matrix;
         if (!client) throw new Error("Cannot send before start()");
-        await client.sendEvent(roomId, STICKER_EVENT_TYPE as never, stickerContent(sticker) as never);
+        // Send the size and type the image's pack declared, so other clients can
+        // reserve the sticker's box before the bytes arrive.
+        const info = declaredImageInfo(client, roomId, sticker.url);
+        await client.sendEvent(roomId, STICKER_EVENT_TYPE as never, stickerContent(sticker, info) as never);
     }
 
     public async edit(
