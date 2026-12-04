@@ -11,6 +11,7 @@ import { SelectionKey, type RoomSelection, type SelectionContext } from "../sele
 import { RailAnimationsKey } from "../rail/railAnimation.ts";
 import { ActionsKey, type ActionsContext, type LeaveTarget, type MemberModeration } from "../actions.ts";
 import { MediaKey, EncryptedMediaKey, MediaDownloadKey } from "../media.ts";
+import { LinkPreviewController, LinkPreviewsKey } from "../timeline/linkPreview.ts";
 import { RegistryKey, TimelineRegistry } from "../timeline/registry.ts";
 import { ComposerActionsKey, ComposerActionsRegistry } from "../timeline/composer-actions.ts";
 import { CommandsKey, CommandsRegistry } from "../timeline/commands.ts";
@@ -537,6 +538,7 @@ provide(MediaDownloadKey, media.resolveDownload);
 // One image viewer per shell: rows open it, the overlay below renders it.
 const imageViewer = createImageViewerController(media.resolveDownload, media.resolveEncrypted);
 provide(ImageViewerKey, imageViewer);
+provide(LinkPreviewsKey, new LinkPreviewController((request) => props.client.urlPreview(request)));
 
 defineExpose({ registry, plugins, hrefFor });
 

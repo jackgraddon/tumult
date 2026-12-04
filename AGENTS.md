@@ -1445,6 +1445,31 @@ add an exclusion, 45.1.0 is pinned. Electron is approved in `allowBuilds`, and
     `app://tumult`).
   - `desktop.yml` on a runner.
 
+### Link previews
+
+- **The homeserver fetches, never the browser.** `ChatClient.urlPreview` (contract
+  1.16.0, `packages/core/src/media/url-preview.ts`) calls
+  `GET /_matrix/client/v1/media/preview_url` through `http.authedRequest` (legacy
+  `/_matrix/media/v3/preview_url` before spec v1.11 — what `getUrlPreview` does in
+  v45 too, minus its per-minute `ts` bucketing, which would defeat our cache). A
+  page fetched from the browser would be CORS-blocked and leak the reader's IP.
+- Core refuses an encrypted OR unknown room (no request) unless the caller sets
+  `allowEncrypted`: the URL would otherwise reach the homeserver in the clear.
+  4xx is remembered as "none"; network/5xx/408/429 retry after 60 s; at most 4
+  requests in flight; the cache belongs to one SDK client and is dropped on stop.
+  A failure is logged through `reportError` and renders nothing.
+- UI: `timeline/LinkPreview.vue` (first http(s) link only, mounted by one line in
+  `TimelineRow`), `timeline/linkPreview.ts` (extraction, the per-shell
+  `LinkPreviewController`, the `tumult.linkPreviews` device preference). A sender's
+  `com.beeper.linkpreviews` is drawn with no request; an EMPTY array means the
+  sender chose none and nobody is asked. The thumbnail's box is reserved from
+  `og:image:width/height` (a size-less thumbnail is left out); the card itself
+  grows the row once when the answer arrives, and a remounted row reads the
+  held answer synchronously so scrolling back does not re-grow it.
+- NOT verified against a real homeserver: Synapse needs `url_preview_enabled` plus
+  a non-empty `url_preview_ip_range_blacklist` and a fetchable page, so the
+  containerised suite (`url_preview_enabled: false`) does not cover it.
+
 ### Known harmless
 
 - `org.matrix.msc4143/rtc/transports` 404s against this homeserver until MatrixRTC

@@ -40,10 +40,12 @@ import type {
     Subscribable,
     ThreadSummary,
     TypingState,
+    UrlPreview,
+    UrlPreviewRequest,
     UserSearchResult,
     VerificationState,
 } from "../contract.ts";
-import { ACTIVITY_FIELD_KEY, CALL_MEMBER_EVENT_TYPE } from "../contract.ts";
+import { ACTIVITY_FIELD_KEY, BEEPER_LINK_PREVIEWS_KEY, CALL_MEMBER_EVENT_TYPE } from "../contract.ts";
 import { Observable } from "../observable.ts";
 import { attachmentContent } from "../rooms/attachment-content.ts";
 import { formatEmoteBody } from "../rooms/emotes.ts";
@@ -432,6 +434,23 @@ function buildTimeline(roomId: string, rand: () => number, now: number): Message
                 body: "portrait fixture",
                 url: "mxc://fake/media/900x1600",
                 info: { mimetype: "image/svg+xml", size: 432, w: 900, h: 1600 },
+            },
+        }),
+        // Link previews: the first asks the (fake) homeserver, which answers
+        // for example.com after a delay; the second carries a send-side
+        // preview (MSC4095) and must render with no request at all.
+        msg(`${roomId}:link`, "@alice:example.com", "write-up is at https://example.com/article ok", now - 30_000),
+        msg(`${roomId}:link-embedded`, "@bob:example.com", "and https://embedded.example.org/post", now - 20_000, {
+            content: {
+                msgtype: "m.text",
+                body: "and https://embedded.example.org/post",
+                [BEEPER_LINK_PREVIEWS_KEY]: [
+                    {
+                        matched_url: "https://embedded.example.org/post",
+                        "og:title": "Embedded preview",
+                        "og:description": "Sent with the message; no request needed.",
+                    },
+                ],
             },
         }),
     );
@@ -1119,6 +1138,31 @@ class FakeChatClient implements ChatClient {
             replyTo = undefined;
         }
         return results;
+    }
+
+    /** Requests made, by URL: the smoke test proves a send-side preview asked for nothing. */
+    public readonly urlPreviewRequests: string[] = [];
+
+    public async urlPreview(request: UrlPreviewRequest): Promise<UrlPreview | null> {
+        this.urlPreviewRequests.push(request.url);
+        let host: string;
+        try {
+            host = new URL(request.url).hostname;
+        } catch {
+            return null;
+        }
+        if (host !== "example.com") return null;
+        // A homeserver round trip: the card arrives after the row has painted.
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return {
+            url: request.url,
+            siteName: "Example",
+            title: "Example Domain",
+            description: "This domain is for use in illustrative examples in documents.",
+            // Dims differ from the fixture's 100x100 bytes on purpose: the
+            // card's box must come from the reservation, not the decode.
+            image: { mxc: "mxc://fake/media/link-preview", file: null, width: 1200, height: 630 },
+        };
     }
 
     public async resolveMedia(uri: string, _size: number): Promise<string> {
@@ -1857,6 +1901,8 @@ class FakeChatClient implements ChatClient {
 export interface FakeTestHooks {
     /** Simulate a write from another device on this account. */
     simulateRemoteActivity(document: unknown | null): Promise<void>;
+    /** Every URL `urlPreview` was asked about: a send-side preview must add none. */
+    readonly urlPreviewRequests: readonly string[];
 }
 
 export function createFakeChatClient(options: FakeOptions = {}): ChatClient & FakeTestHooks {

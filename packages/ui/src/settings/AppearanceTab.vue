@@ -7,6 +7,7 @@ import { toHexColor } from "../theme/color.ts";
 import type { SettingsTabProps } from "./tabs.ts";
 import SegmentedChoice from "./SegmentedChoice.vue";
 import AppearancePreview from "./AppearancePreview.vue";
+import LinkPreviewSettings from "./LinkPreviewSettings.vue";
 
 // The client is not part of theming; declared so `client`/`close` do not fall
 // through onto the section element.
@@ -149,6 +150,8 @@ const densityOptions = computed(() =>
             How tightly rows pack in the timeline, room list and member list.
         </p>
     </section>
+
+    <LinkPreviewSettings />
 </template>
 
 <style scoped>

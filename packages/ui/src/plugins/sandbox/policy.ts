@@ -138,6 +138,7 @@ export const CLIENT_RULES: Readonly<Record<keyof ChatClient, BridgeRule>> = {
     resolveMedia: "deny",
     resolveMediaDownload: "deny",
     resolveEncryptedMedia: "deny",
+    urlPreview: "deny",
     requestNotificationPermission: "deny",
     setRoomPinned: "deny",
     setRoomMuted: "deny",
