@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.4.13](https://github.com/jackgraddon/tumult/compare/v0.4.12...v0.4.13) (2026-12-04)
+
+
+### Features
+
+* **presence:** prune polled presence for users who left, note while presence is unknown ([fd6fdea](https://github.com/jackgraddon/tumult/commit/fd6fdea7387ad18512dbf96c455fcf510636fe19))
+* **presence:** sync Do Not Disturb across devices and advertise it to other users ([26f6667](https://github.com/jackgraddon/tumult/commit/26f66673e0b5923f8244794f949d0d46e00d67ca))
+* **ui:** emoji picker in the status dialog ([f30b365](https://github.com/jackgraddon/tumult/commit/f30b36589ff888540221f4dc435842e45c932ddd))
+* **voice:** say when a participant's media cannot be decrypted ([f48524c](https://github.com/jackgraddon/tumult/commit/f48524c83cac1dceb869afdb0c984f0d4fb8f220))
+
+
+### Bug Fixes
+
+* **desktop:** type the window bridge in the quit smoke case ([cb5dadc](https://github.com/jackgraddon/tumult/commit/cb5dadc371c400760d9f8595a62e05d599143f70))
+* **emoji:** send stickers with their pack's image info, keep it on save ([51a5470](https://github.com/jackgraddon/tumult/commit/51a54701463db3b3b5bb111a565b65aa20a97c4a))
+* **voice:** tie voice isolation to noise suppression ([9af627a](https://github.com/jackgraddon/tumult/commit/9af627a388617d38d8434bbd98428b600e56ddb3))
+
 ### [0.4.12](https://github.com/jackgraddon/tumult/compare/v0.4.11...v0.4.12) (2026-12-04)
 
 
