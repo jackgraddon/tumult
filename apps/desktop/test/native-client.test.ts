@@ -117,7 +117,7 @@ describe("NativeActivityClient over a real loopback connection", () => {
         client.set({ type: "playing", name: "Kept" });
         await tick(15);
         // An unknown type is not an activity: it is refused, the feed unchanged.
-        const refused = client.set({ type: "streaming", name: "x" } as unknown as NativeActivity);
+        const refused = client.set({ type: "gaming", name: "x" } as unknown as NativeActivity);
         await tick(15);
         assert.equal(refused, false, "an invalid activity is not framed");
         // clear the value we own.

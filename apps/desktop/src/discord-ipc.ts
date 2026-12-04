@@ -168,7 +168,7 @@ function activityType(value: unknown): NativeActivity["type"] | null {
             return "playing";
         case 1:
         case "streaming":
-            return "watching";
+            return "streaming";
         case 2:
         case "listening":
             return "listening";
@@ -177,12 +177,20 @@ function activityType(value: unknown): NativeActivity["type"] | null {
             return "watching";
         case 4:
         case "custom":
+            return "custom";
         case 5:
         case "competing":
-            return "custom";
+            return "competing";
         default:
             return null;
     }
+}
+
+/** Discord's `party.size` is `[current, max]`. */
+function discordParty(value: unknown): { size: number; max: number } | undefined {
+    const size = object(value)?.size;
+    if (!Array.isArray(size) || size.length !== 2) return undefined;
+    return { size: size[0] as number, max: size[1] as number };
 }
 
 /**
@@ -196,7 +204,7 @@ function activityType(value: unknown): NativeActivity["type"] | null {
  * the artist the second line. For games the Discord `name` (the application)
  * is the headline. Artwork and start/end timestamps are carried through as
  * bounded images and progress, and up to two call-to-action links as buttons;
- * party, secrets and other Discord-only fields are dropped.
+ * secrets and other Discord-only fields are dropped.
  */
 export function activityFromSetActivity(payload: Record<string, unknown> | null): DiscordActivityChange {
     if (!payload || payload.cmd !== "SET_ACTIVITY") return { kind: "ignore" };
@@ -253,6 +261,7 @@ export function activityFromSetActivity(payload: Record<string, unknown> | null)
         ...(media.length ? { media } : {}),
         buttons: discord.buttons,
         emoji,
+        party: discordParty(discord.party),
     });
     return activity ? { kind: "set", activity } : { kind: "ignore" };
 }

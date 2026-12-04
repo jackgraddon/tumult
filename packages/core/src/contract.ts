@@ -681,7 +681,7 @@ export interface OwnPresenceView {
 export const ACTIVITY_FIELD_KEY = "app.tumult.activity";
 
 /** The kinds of activity Tumult understands. Plugins may not add new ones. */
-export type ActivityType = "playing" | "listening" | "watching" | "custom";
+export type ActivityType = "playing" | "listening" | "watching" | "competing" | "streaming" | "custom";
 
 /** One bounded image in an activity document. */
 export interface ActivityMedia {
@@ -715,6 +715,8 @@ export interface ActivityDocument {
      * readers treat it as ephemeral and it is never adopted as a draft.
      */
     live?: true;
+    /** Group size, as in Discord rich presence ("2 of 4"). */
+    party?: { size: number; max: number };
     /** Hard expiry (epoch ms). Readers treat an expired document as absent. */
     expiresAt?: number;
 }

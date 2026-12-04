@@ -221,13 +221,20 @@ describe("activityFromSetActivity", () => {
         );
     });
 
-    it("accepts string activity types and maps streaming to watching", () => {
+    it("accepts string activity types and maps streaming and competing, with party", () => {
         assert.deepEqual(
             activityFromSetActivity({
                 cmd: "SET_ACTIVITY",
                 args: { activity: { type: "streaming", name: "Player", details: "Match" } },
             }),
-            { kind: "set", activity: { type: "watching", name: "Player", details: "Match" } },
+            { kind: "set", activity: { type: "streaming", name: "Player", details: "Match" } },
+        );
+        assert.deepEqual(
+            activityFromSetActivity({
+                cmd: "SET_ACTIVITY",
+                args: { activity: { type: 5, name: "Arena", party: { id: "x", size: [2, 4] } } },
+            }),
+            { kind: "set", activity: { type: "competing", name: "Arena", party: { size: 2, max: 4 } } },
         );
     });
 
