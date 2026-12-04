@@ -78,6 +78,8 @@ export class PresencePoller {
      * the user is looking at. Everyone else refreshes on the slow cadence.
      */
     private readonly getPriorityUserIds: (() => string[]) | undefined;
+    /** Told who is still a member of any room, so stored answers can be dropped. */
+    private readonly onPrune: ((keep: ReadonlySet<string>) => void) | undefined;
     private readonly pollers = new Map<string, Promise<void>>();
     /** Users fetched since the last commit, held while a wave is in flight. */
     private readonly pending = new Map<string, PresenceInput>();
@@ -100,7 +102,9 @@ export class PresencePoller {
         feed: (presence: Array<PresenceInput>) => void,
         tickMs = TICK_MS,
         getPriorityUserIds?: () => string[],
+        onPrune?: (keep: ReadonlySet<string>) => void,
     ) {
+        this.onPrune = onPrune;
         this.matrix = matrix;
         this.feed = feed;
         this.tickMs = tickMs;
@@ -158,7 +162,14 @@ export class PresencePoller {
         const slow =
             this.getPriorityUserIds === undefined || this.tickCount === 1 || this.tickCount % SLOW_EVERY === 0;
         if (!slow) return;
-        for (const member of this.allMembers()) {
+        const members = this.allMembers();
+        // Someone who left every room has nobody to be shown to: drop their
+        // stored answer and failure count instead of keeping them forever.
+        const keep = new Set(members.map((member) => member.userId));
+        for (const userId of priority) keep.add(userId);
+        for (const userId of [...this.failures.keys()]) if (!keep.has(userId)) this.failures.delete(userId);
+        this.onPrune?.(keep);
+        for (const member of members) {
             if (priority.has(member.userId)) continue;
             this.poll(member.userId);
         }

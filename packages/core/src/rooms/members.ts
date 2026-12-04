@@ -345,6 +345,18 @@ export class MembersTracker {
      * is what makes a roster under sliding sync honest instead of uniformly
      * offline.
      */
+    /** Forget polled presence for anyone not in `keep` (left every room). */
+    public prunePolled(keep: ReadonlySet<string>): void {
+        let changed = false;
+        for (const userId of [...this.polled.keys()]) {
+            if (keep.has(userId)) continue;
+            this.polled.delete(userId);
+            this.livePresence.delete(userId);
+            changed = true;
+        }
+        if (changed) this.rebuildAll();
+    }
+
     public applyPollPresence(presence: Array<PresenceInput>): boolean {
         if (!presence.length) return false;
         for (const entry of presence) {

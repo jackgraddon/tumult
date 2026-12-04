@@ -542,6 +542,7 @@ export class MatrixChatClient implements ChatClient {
                     (presence) => this._members?.applyPollPresence(presence),
                     undefined,
                     () => this.priorityPresenceIds(),
+                    (keep) => this._members?.prunePolled(keep),
                 );
                 this._presence.start();
             }
