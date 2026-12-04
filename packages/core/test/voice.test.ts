@@ -7,7 +7,7 @@ import type { VoiceView } from "../src/contract.ts";
 import { Observable } from "../src/observable.ts";
 import { VoiceManager, describeVoiceError, focusInUse } from "../src/voice/manager.ts";
 import { DEFAULT_VOICE_SETTINGS } from "../src/contract.ts";
-import { normalizeVoiceSettings } from "../src/voice/settings.ts";
+import { micConstraints, normalizeVoiceSettings } from "../src/voice/settings.ts";
 import { parseIdentity, type MediaSnapshot, type VoiceMedia } from "../src/voice/media.ts";
 import { discoverFoci, getSfuConfig } from "../src/voice/sfu.ts";
 
@@ -612,6 +612,15 @@ describe("normalizeVoiceSettings", () => {
         const out = normalizeVoiceSettings({ echoCancellation: "no", autoGainControl: false, voiceIsolation: true });
         assert.deepEqual(out, { echoCancellation: true, noiseSuppression: true, autoGainControl: false });
         assert.ok(!("voiceIsolation" in out));
+    });
+});
+
+describe("micConstraints", () => {
+    it("ties voice isolation to noise suppression, so all processing off is truly raw", () => {
+        const raw = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+        assert.deepEqual(micConstraints(raw), { ...raw, voiceIsolation: false });
+        assert.equal(micConstraints({ ...raw, noiseSuppression: true }).voiceIsolation, true);
+        assert.equal(micConstraints(DEFAULT_VOICE_SETTINGS).voiceIsolation, true);
     });
 });
 

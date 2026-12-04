@@ -1,6 +1,8 @@
 import type { Room, RemoteParticipant, Track } from "livekit-client";
 
+import { DEFAULT_VOICE_SETTINGS } from "../contract.ts";
 import type { VoiceSettings } from "../contract.ts";
+import { micConstraints } from "./settings.ts";
 
 /**
  * What the voice manager needs from a media engine, as the narrowest surface
@@ -99,7 +101,7 @@ export async function createLiveKitMedia(options: LiveKitMediaOptions): Promise<
         adaptiveStream: true,
         dynacast: true,
         publishDefaults: { simulcast: true },
-        audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        audioCaptureDefaults: micConstraints(DEFAULT_VOICE_SETTINGS),
     });
 
     const trackSource = (source: "camera" | "screen"): Track.Source =>
@@ -186,14 +188,15 @@ export async function createLiveKitMedia(options: LiveKitMediaOptions): Promise<
             // LiveKit reads these when it next captures; it also reads them for a
             // restart, which is how a live microphone picks them up.
             const defaults = (room.options.audioCaptureDefaults ??= {});
-            Object.assign(defaults, settings);
+            const constraints = micConstraints(settings);
+            Object.assign(defaults, constraints);
             const track = room.localParticipant.getTrackPublication(lk.Track.Source.Microphone)?.audioTrack;
             // A muted track may have its capture released; re-opening it now would
             // light the browser's microphone indicator for someone who is muted.
             // It is flagged and re-opened on unmute instead.
             if (!track) return;
             if (track.isMuted) staleCapture = true;
-            else await track.restartTrack({ ...settings });
+            else await track.restartTrack({ ...constraints });
         },
         async setMicrophone(enabled) {
             if (enabled && staleCapture) {
