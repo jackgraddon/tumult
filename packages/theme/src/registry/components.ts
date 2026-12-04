@@ -147,4 +147,11 @@ export const COMPONENT_TOKENS: TokenDef[] = [
 
     // Pickers
     { name: "picker-results-max-height", tier: "component", kind: "size", description: "User picker results height." },
+
+    // Emoji
+    { name: "emoji-inline-size", tier: "component", kind: "size", description: "Side of one custom emote rendered inline in a message (MSC2545)." },
+    { name: "emoji-picker-width", tier: "component", kind: "layout", description: "Emoji picker panel width." },
+    { name: "emoji-picker-height", tier: "component", kind: "size", description: "Emoji picker panel height." },
+    { name: "emoji-picker-cell-size", tier: "component", kind: "size", description: "One emoji cell's square side in the picker grid." },
+    { name: "emoji-suggestion-max-height", tier: "component", kind: "size", description: "Height cap of the composer's inline shortcode suggestions." },
 ];

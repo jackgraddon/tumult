@@ -508,6 +508,17 @@ export class TimelineFeed {
                 if (edit && edit.senderId === message.senderId && !event.isRedacted()) {
                     message.body = edit.body;
                     message.edited = true;
+                    // The edit owns the rich body too: keeping the ORIGINAL
+                    // `formatted_body` would render the pre-edit emotes.
+                    const content = { ...message.content };
+                    if (edit.formattedBody) {
+                        content["format"] = "org.matrix.custom.html";
+                        content["formatted_body"] = edit.formattedBody;
+                    } else {
+                        delete content["formatted_body"];
+                        delete content["format"];
+                    }
+                    message.content = Object.freeze(content);
                 }
                 return message;
             });

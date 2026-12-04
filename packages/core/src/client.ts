@@ -28,6 +28,8 @@ import type {
     CreateSpaceParams,
     DeviceView,
     EncryptedAttachment,
+    ImagePackView,
+    EmoteRef,
     LoginParams,
     MemberView,
     MessageView,
@@ -56,6 +58,7 @@ import { CryptoController } from "./crypto/controller.ts";
 import { resendAfterOutage, sendTextMessage, retryTextMessage } from "./rooms/send.ts";
 import { readUploadLimit, sendAttachments, sendMediaMessage } from "./rooms/media.ts";
 import { sendEditMessage } from "./rooms/edits.ts";
+import { emotesFromContent } from "./rooms/emotes.ts";
 import { redactEvent } from "./rooms/redact.ts";
 import { searchRoomHistory } from "./rooms/search.ts";
 import { toggleReaction } from "./rooms/reactions.ts";
@@ -78,6 +81,7 @@ import { TypingTracker } from "./typing/tracker.ts";
 import { ThreadTracker } from "./threads/tracker.ts";
 import { MembersTracker } from "./rooms/members.ts";
 import { banMember, kickMember, PowerLevelsTracker, setMemberPowerLevel, unbanMember } from "./rooms/moderation.ts";
+import { ImagePackTracker } from "./rooms/image-packs.ts";
 import { MediaResolver } from "./media/resolver.ts";
 import { NotificationTracker } from "./notifications/tracker.ts";
 import { PresencePoller } from "./rooms/presence.ts";
@@ -202,6 +206,8 @@ export class MatrixChatClient implements ChatClient {
     private _members: MembersTracker | null = null;
     /** Per-room power levels, alive while the sync loop runs. */
     private _powerLevels: PowerLevelsTracker | null = null;
+    /** Per-room custom-emoji packs (MSC2545), alive while the sync loop runs. */
+    private _imagePacks: ImagePackTracker | null = null;
     /** Authenticated-media fetches as blob URLs, alive while the sync loop runs. */
     private _media: MediaResolver | null = null;
     /** Browser notification firing, alive while the sync loop runs. */
@@ -503,6 +509,7 @@ export class MatrixChatClient implements ChatClient {
                 this._members?.setSelfPresence(own?.presence ?? "unknown", own?.statusMessage ?? null),
             );
             this._powerLevels = new PowerLevelsTracker(client);
+            this._imagePacks = new ImagePackTracker(client, "emoticon");
             // `slidingSync` is a START option that selects the sync loop: the
             // SDK swaps to SlidingSyncSdk only when the instance is passed to
             // startClient() below. Resolve the mode HERE, before the trackers:
@@ -663,6 +670,8 @@ export class MatrixChatClient implements ChatClient {
         this._members = null;
         this._powerLevels?.detachAll();
         this._powerLevels = null;
+        this._imagePacks?.detachAll();
+        this._imagePacks = null;
         this._media?.dispose();
         this._media = null;
         this._notifications?.detachAll();
@@ -730,13 +739,24 @@ export class MatrixChatClient implements ChatClient {
         return timelines.loadMore(roomId);
     }
 
-    public async send(roomId: string, body: string, replyToEventId?: string): Promise<void> {
+    public imagePacks(roomId: string): Subscribable<ImagePackView[]> {
+        const packs = this._imagePacks;
+        if (!packs) throw new Error("Cannot read emoji packs before start()");
+        return packs.packs(roomId);
+    }
+
+    public async send(
+        roomId: string,
+        body: string,
+        replyToEventId?: string,
+        emotes?: readonly EmoteRef[],
+    ): Promise<void> {
         const client = this.matrix;
         if (!client) throw new Error("Cannot send before start()");
         // Optimistic by construction: the SDK inserts a local echo (mapped to
         // `sending` by the feed) and replaces it with the server echo on ack.
         // Throws on failure; the echo flips to `failed` in-timeline.
-        await sendTextMessage(client, roomId, body, replyToEventId);
+        await sendTextMessage(client, roomId, body, replyToEventId, emotes);
     }
 
     /**
@@ -788,10 +808,20 @@ export class MatrixChatClient implements ChatClient {
         await toggleReaction(client, roomId, targetEventId, emoji);
     }
 
-    public async edit(roomId: string, targetEventId: string, newBody: string): Promise<void> {
+    public async edit(
+        roomId: string,
+        targetEventId: string,
+        newBody: string,
+        emotes?: readonly EmoteRef[],
+    ): Promise<void> {
         const client = this.matrix;
         if (!client) throw new Error("Cannot edit before start()");
-        await sendEditMessage(client, roomId, targetEventId, newBody);
+        // The editor only knows the plain body. Recover the emotes already in
+        // the message so an edit cannot downgrade an image back to `:text:`.
+        const effective =
+            emotes ??
+            emotesFromContent(client.getRoom(roomId)?.findEventById(targetEventId)?.getContent() ?? {});
+        await sendEditMessage(client, roomId, targetEventId, newBody, effective);
     }
 
     public async redact(roomId: string, eventId: string, reason?: string): Promise<void> {

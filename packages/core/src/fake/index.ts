@@ -14,6 +14,8 @@ import type {
     CreateSpaceParams,
     DeviceView,
     EncryptedAttachment,
+    EmoteRef,
+    ImagePackView,
     MemberView,
     MessageView,
     NotificationPermission,
@@ -39,6 +41,7 @@ import type {
 import { ACTIVITY_FIELD_KEY, CALL_MEMBER_EVENT_TYPE } from "../contract.ts";
 import { Observable } from "../observable.ts";
 import { attachmentContent } from "../rooms/attachment-content.ts";
+import { formatEmoteBody } from "../rooms/emotes.ts";
 import { fallbackName } from "../rooms/profile.ts";
 import { assertProfileFieldKey } from "../rooms/profile-fields.ts";
 
@@ -125,6 +128,33 @@ function fixtureMedia(uri: string): string | null {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100%" height="100%" fill="#5d6d7e"/></svg>`;
     return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
+
+/**
+ * The fake's custom-emoji pack. `mxc://fake/media/*` resolves to a loadable
+ * SVG, so a rendered custom emote is provable in the browser smoke test.
+ */
+const FAKE_EMOTE_PACK: ImagePackView = {
+    roomId: "!a-general:fake",
+    displayName: "Tumult Pack",
+    source: "global",
+    avatarUrl: null,
+    emotes: [
+        {
+            shortcode: "blobcat",
+            url: "mxc://fake/media/emote-blobcat",
+            body: "Blobcat",
+            usage: "emoticon",
+            packName: "Tumult Pack",
+        },
+        {
+            shortcode: "party_parrot",
+            url: "mxc://fake/media/emote-party-parrot",
+            body: "Party Parrot",
+            usage: "emoticon",
+            packName: "Tumult Pack",
+        },
+    ],
+};
 
 function buildRooms(now: number): RoomSummary[] {
     const rooms: RoomSummary[] = [];
@@ -494,6 +524,8 @@ class FakeChatClient implements ChatClient {
     private readonly memberFeeds = new Map<string, Observable<MemberView[]>>();
     private readonly bannedFeeds = new Map<string, Observable<MemberView[]>>();
     private readonly powerLevelFeeds = new Map<string, Observable<RoomPowerLevelsView | null>>();
+    /** Custom-emoji packs; the fake ships one for every room. */
+    private readonly imagePackFeeds = new Map<string, Observable<ImagePackView[]>>();
     /** A room's `call.member` level once room settings has set it (else state_default). */
     private readonly callMemberLevels = new Map<string, number>();
     private readonly rosters = new Map<string, MemberView[]>();
@@ -938,11 +970,24 @@ class FakeChatClient implements ChatClient {
         );
     }
 
-    public async edit(roomId: string, targetEventId: string, newBody: string): Promise<void> {
+    public async edit(
+        roomId: string,
+        targetEventId: string,
+        newBody: string,
+        emotes: readonly EmoteRef[] = [],
+    ): Promise<void> {
         const obs = this.timelines.get(roomId);
         if (!obs) return;
+        const formatted = formatEmoteBody(newBody, emotes);
+        const content: Record<string, unknown> = { msgtype: "m.text", body: newBody };
+        if (formatted) {
+            content["format"] = "org.matrix.custom.html";
+            content["formatted_body"] = formatted;
+        }
         obs.update((cur) =>
-            cur.map((m) => (m.id === targetEventId ? { ...m, body: newBody, edited: true } : m)),
+            cur.map((m) =>
+                m.id === targetEventId ? { ...m, body: newBody, edited: true, content } : m,
+            ),
         );
     }
 
@@ -1243,6 +1288,17 @@ class FakeChatClient implements ChatClient {
         return feed;
     }
 
+    public imagePacks(roomId: string): Subscribable<ImagePackView[]> {
+        let feed = this.imagePackFeeds.get(roomId);
+        if (!feed) {
+            // One pack for every room: the composer picker and custom-emote
+            // rendering stay exercisable without a homeserver.
+            feed = new Observable<ImagePackView[]>([{ ...FAKE_EMOTE_PACK, source: roomId === FAKE_EMOTE_PACK.roomId ? "room" : "global" }]);
+            this.imagePackFeeds.set(roomId, feed);
+        }
+        return feed;
+    }
+
     public async loadMembers(roomId: string): Promise<void> {
         if (!this.rooms.get().some((r) => r.id === roomId)) {
             throw new Error(`Cannot load members for unknown room ${roomId}`);
@@ -1506,12 +1562,25 @@ class FakeChatClient implements ChatClient {
         this.publishRoom(roomId);
     }
 
-    public async send(roomId: string, body: string, replyToEventId?: string): Promise<void> {
+    public async send(
+        roomId: string,
+        body: string,
+        replyToEventId?: string,
+        emotes: readonly EmoteRef[] = [],
+    ): Promise<void> {
         const obs = this.timelines.get(roomId);
         if (!obs) return;
         // Quote from the fixture timeline when the target is loaded — the
         // real client does the same via `room.findEventById`.
         const target = replyToEventId ? obs.get().find((m) => m.id === replyToEventId) : undefined;
+        // Same wire shape as core's `sendTextMessage`, so the smoke test proves
+        // the real content path (formatted_body + data-mx-emoticon image).
+        const formatted = formatEmoteBody(body, emotes);
+        const content: Record<string, unknown> = { msgtype: "m.text", body };
+        if (formatted) {
+            content["format"] = "org.matrix.custom.html";
+            content["formatted_body"] = formatted;
+        }
         const echo: MessageView = msg(
             `${roomId}:local-${Date.now()}`,
             "@demo:example.com",
@@ -1519,6 +1588,7 @@ class FakeChatClient implements ChatClient {
             Date.now(),
             {
                 status: "sending",
+                content,
                 reply: replyToEventId
                     ? {
                           eventId: replyToEventId,

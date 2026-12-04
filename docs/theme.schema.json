@@ -1262,6 +1262,26 @@
                 "picker-results-max-height": {
                     "type": "string",
                     "description": "User picker results height."
+                },
+                "emoji-inline-size": {
+                    "type": "string",
+                    "description": "Side of one custom emote rendered inline in a message (MSC2545)."
+                },
+                "emoji-picker-width": {
+                    "type": "string",
+                    "description": "Emoji picker panel width."
+                },
+                "emoji-picker-height": {
+                    "type": "string",
+                    "description": "Emoji picker panel height."
+                },
+                "emoji-picker-cell-size": {
+                    "type": "string",
+                    "description": "One emoji cell's square side in the picker grid."
+                },
+                "emoji-suggestion-max-height": {
+                    "type": "string",
+                    "description": "Height cap of the composer's inline shortcode suggestions."
                 }
             },
             "additionalProperties": false
@@ -2511,6 +2531,26 @@
                     "picker-results-max-height": {
                         "type": "string",
                         "description": "User picker results height."
+                    },
+                    "emoji-inline-size": {
+                        "type": "string",
+                        "description": "Side of one custom emote rendered inline in a message (MSC2545)."
+                    },
+                    "emoji-picker-width": {
+                        "type": "string",
+                        "description": "Emoji picker panel width."
+                    },
+                    "emoji-picker-height": {
+                        "type": "string",
+                        "description": "Emoji picker panel height."
+                    },
+                    "emoji-picker-cell-size": {
+                        "type": "string",
+                        "description": "One emoji cell's square side in the picker grid."
+                    },
+                    "emoji-suggestion-max-height": {
+                        "type": "string",
+                        "description": "Height cap of the composer's inline shortcode suggestions."
                     }
                 },
                 "additionalProperties": false
@@ -3761,6 +3801,26 @@
                     "picker-results-max-height": {
                         "type": "string",
                         "description": "User picker results height."
+                    },
+                    "emoji-inline-size": {
+                        "type": "string",
+                        "description": "Side of one custom emote rendered inline in a message (MSC2545)."
+                    },
+                    "emoji-picker-width": {
+                        "type": "string",
+                        "description": "Emoji picker panel width."
+                    },
+                    "emoji-picker-height": {
+                        "type": "string",
+                        "description": "Emoji picker panel height."
+                    },
+                    "emoji-picker-cell-size": {
+                        "type": "string",
+                        "description": "One emoji cell's square side in the picker grid."
+                    },
+                    "emoji-suggestion-max-height": {
+                        "type": "string",
+                        "description": "Height cap of the composer's inline shortcode suggestions."
                     }
                 },
                 "additionalProperties": false

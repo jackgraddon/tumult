@@ -11,7 +11,7 @@ the token — an installed theme is a sparse overlay on this document (see
 references rather than colours: overriding the primitive they point at moves
 everything built on it.
 
-**310 tokens** — 92 primitives, 110 semantic, 108 component.
+**315 tokens** — 92 primitives, 110 semantic, 113 component.
 
 ## Primitives
 
@@ -337,3 +337,8 @@ everything built on it.
 | `--banner-reconnect-text` | color | `var(--text-on-warning)` | Warning banner text. |
 | `--banner-action-hover` | color | `var(--surface-hover-contrast)` | Banner action hover. |
 | `--picker-results-max-height` | size | `12rem` | User picker results height. |
+| `--emoji-inline-size` | size | `22px` | Side of one custom emote rendered inline in a message (MSC2545). |
+| `--emoji-picker-width` | layout | `320px` | Emoji picker panel width. |
+| `--emoji-picker-height` | size | `380px` | Emoji picker panel height. |
+| `--emoji-picker-cell-size` | size | `32px` | One emoji cell's square side in the picker grid. |
+| `--emoji-suggestion-max-height` | size | `14rem` | Height cap of the composer's inline shortcode suggestions. |

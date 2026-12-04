@@ -1,6 +1,9 @@
 import { ConnectionError, EventStatus, MsgType, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
 import type { RoomMessageEventContent } from "matrix-js-sdk/lib/@types/events.js";
 
+import type { EmoteRef } from "../contract.ts";
+import { formatEmoteBody } from "./emotes.ts";
+
 /**
  * Build the spec's rich-reply fallback body: each line of the original
  * prefixed `> ` (the first one carrying the sender's mxid in angle brackets),
@@ -28,15 +31,32 @@ export function buildReplyBody(original: string, reply: string, senderId: string
  * on screen (that is where the reply affordance lives), so that is the normal
  * path; a missing target still sends a valid relation, just without fallback
  * text for old clients.
+ *
+ * `emotes` are the custom emotes the user explicitly picked; they upgrade the
+ * matching `:shortcode:` tokens to MSC2545 images in `formatted_body`. The
+ * plain `body` keeps the shortcode text (and the reply fallback) for clients
+ * that do not understand custom emotes.
  */
 export async function sendTextMessage(
     matrix: MatrixClient,
     roomId: string,
     body: string,
     replyToEventId?: string,
+    emotes: readonly EmoteRef[] = [],
 ): Promise<void> {
     if (!replyToEventId) {
-        await matrix.sendMessage(roomId, { msgtype: MsgType.Text, body });
+        const formattedBody = formatEmoteBody(body, emotes);
+        await matrix.sendMessage(
+            roomId,
+            formattedBody
+                ? {
+                      msgtype: MsgType.Text,
+                      body,
+                      format: "org.matrix.custom.html",
+                      formatted_body: formattedBody,
+                  }
+                : { msgtype: MsgType.Text, body },
+        );
         return;
     }
     const target = matrix.getRoom(roomId)?.findEventById(replyToEventId);
@@ -49,9 +69,16 @@ export async function sendTextMessage(
             quoted = buildReplyBody(original, body, targetSender);
         }
     }
+    // Built from the reply text, not the quoted fallback: the quote is the
+    // plain `body`'s job, and repeating it in formatted_body would render it
+    // twice in clients that honour HTML.
+    const formattedBody = formatEmoteBody(body, emotes);
     const content = {
         msgtype: MsgType.Text,
         body: quoted,
+        ...(formattedBody
+            ? { format: "org.matrix.custom.html", formatted_body: formattedBody }
+            : {}),
         "m.relates_to": { "m.in_reply_to": { event_id: replyToEventId } },
         // Spec: replying mentions the replied-to user so they get notified,
         // even when the reply text doesn't spell out their name.

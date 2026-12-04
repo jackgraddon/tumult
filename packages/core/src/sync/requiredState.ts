@@ -20,6 +20,11 @@ export const REQUIRED_STATE: string[][] = [
     ["m.room.create", ""],
     ["m.room.power_levels", ""],
     ["m.room.join_rules", ""],
+    // Per-room custom emoji/sticker packs (MSC2545) are state keyed by the
+    // pack's short id, so the exact "" key finds only a room's default pack.
+    ["m.room.image_pack", "*"],
+    // Legacy pack state (`im.ponies.room_emotes`) is still what many rooms use.
+    ["im.ponies.room_emotes", ""],
     // Keyed by the CHILD room id — only the wildcard returns the links.
     ["m.space.child", "*"],
     // Reciprocal link declared on the child, keyed by the PARENT space id.

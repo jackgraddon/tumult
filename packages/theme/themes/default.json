@@ -311,7 +311,12 @@
     "banner-reconnect-bg": "var(--warning)",
     "banner-reconnect-text": "var(--text-on-warning)",
     "banner-action-hover": "var(--surface-hover-contrast)",
-    "picker-results-max-height": "12rem"
+    "picker-results-max-height": "12rem",
+    "emoji-inline-size": "22px",
+    "emoji-picker-width": "320px",
+    "emoji-picker-height": "380px",
+    "emoji-picker-cell-size": "32px",
+    "emoji-suggestion-max-height": "14rem"
   },
   "modes": {
     "light": {
