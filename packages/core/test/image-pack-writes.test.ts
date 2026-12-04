@@ -87,12 +87,58 @@ describe("canEditImagePacks", () => {
 describe("savePersonalImagePack", () => {
     it("writes stable account data, and {} (not nothing) to delete", async () => {
         const written: unknown[][] = [];
-        const writer = { setAccountData: async (...args: unknown[]) => written.push(args) } as unknown as PackWriter;
+        const writer = {
+            getAccountData: () => undefined,
+            setAccountData: async (...args: unknown[]) => written.push(args),
+        } as unknown as PackWriter;
         await savePersonalImagePack(writer, draft());
         await savePersonalImagePack(writer, null);
         assert.deepEqual(written, [
             ["m.image_pack", { pack: { display_name: "Cats" }, images: { blob: { url: "mxc://ex/blob" } } }],
             ["m.image_pack", {}],
         ]);
+    });
+
+    it("keeps image info from the pack readers see, legacy included", async () => {
+        const written: unknown[][] = [];
+        const legacy = { images: { old: { url: "mxc://ex/blob", info: { w: 64, h: 64, mimetype: "image/png" } } } };
+        const writer = {
+            getAccountData: (type: string) => (type === "im.ponies.user_emotes" ? { getContent: () => legacy } : undefined),
+            setAccountData: async (...args: unknown[]) => written.push(args),
+        } as unknown as PackWriter;
+        await savePersonalImagePack(writer, draft());
+        assert.deepEqual(written[0]?.[1], {
+            pack: { display_name: "Cats" },
+            images: { blob: { url: "mxc://ex/blob", info: { w: 64, h: 64, mimetype: "image/png" } } },
+        });
+    });
+});
+
+describe("packContent keeps image info", () => {
+    it("carries info over by url, renamed or not, and drops it for a new image", () => {
+        const previous = {
+            images: {
+                blob: { url: "mxc://ex/blob", info: { w: 128, h: 96, size: 2048 } },
+                gone: { url: "mxc://ex/gone", info: { w: 1, h: 1 } },
+            },
+        };
+        const content = packContent(
+            draft({
+                images: [
+                    { shortcode: "renamed", url: "mxc://ex/blob", body: "", usage: [] },
+                    { shortcode: "fresh", url: "mxc://ex/fresh", body: "", usage: [] },
+                ],
+            }),
+            previous,
+        );
+        assert.deepEqual(content["images"], {
+            renamed: { url: "mxc://ex/blob", info: { w: 128, h: 96, size: 2048 } },
+            fresh: { url: "mxc://ex/fresh" },
+        });
+    });
+
+    it("reads a legacy `emotes` map and ignores an info that is not an object", () => {
+        const previous = { emotes: { a: { url: "mxc://ex/blob", info: [1, 2] } } };
+        assert.deepEqual(packContent(draft(), previous)["images"], { blob: { url: "mxc://ex/blob" } });
     });
 });

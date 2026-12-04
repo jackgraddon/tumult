@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import type { MatrixEvent, Room } from "matrix-js-sdk";
 
 import {
+    currentPackContent,
+    declaredImageInfo,
     globalPackRooms,
     snapshotGlobalPacks,
     snapshotImagePacks,
@@ -193,5 +195,48 @@ describe("personal pack", () => {
         assert.equal(snapshotPersonalPack(matrix([], { ...legacy, "m.image_pack": own }))?.images[0]?.shortcode, "mine");
         assert.equal(snapshotPersonalPack(matrix([], { ...legacy, "m.image_pack": {} })), null);
         assert.equal(snapshotImagePacks(matrix([room("!r", "Room", [])], { ...legacy, "m.image_pack": {} }), "!r", "emoticon").length, 0);
+    });
+});
+
+describe("declaredImageInfo", () => {
+    const img = (url: string, info?: unknown): Record<string, unknown> => (info === undefined ? { url } : { url, info });
+
+    it("finds an image's info in resolution order: personal, room, then space", () => {
+        const m = matrix(
+            [
+                room("!r", "Room", [
+                    { type: "m.room.image_pack", stateKey: "", content: pack({ a: img("mxc://ex/shared", { w: 2, h: 2 }) }) },
+                    parent("!space"),
+                ]),
+                room("!space", "Space", [
+                    { type: "m.room.image_pack", stateKey: "", content: pack({ b: img("mxc://ex/space", { w: 3, h: 3 }) }) },
+                ]),
+            ],
+            { "m.image_pack": pack({ mine: img("mxc://ex/shared", { w: 1, h: 1 }) }) },
+        );
+        assert.deepEqual(declaredImageInfo(m, "!r", "mxc://ex/shared"), { w: 1, h: 1 }, "the personal pack resolves first");
+        assert.deepEqual(declaredImageInfo(m, "!r", "mxc://ex/space"), { w: 3, h: 3 }, "inherited through the space");
+        assert.equal(declaredImageInfo(m, "!r", "mxc://ex/unknown"), undefined);
+    });
+
+    it("skips an entry without info and keeps looking", () => {
+        const m = matrix([
+            room("!r", "Room", [
+                { type: "m.room.image_pack", stateKey: "a", content: pack({ x: img("mxc://ex/i") }) },
+                { type: "m.room.image_pack", stateKey: "b", content: { emotes: { y: img("mxc://ex/i", { w: 5, h: 5 }) } } },
+            ]),
+        ]);
+        assert.deepEqual(declaredImageInfo(m, "!r", "mxc://ex/i"), { w: 5, h: 5 });
+    });
+});
+
+describe("currentPackContent", () => {
+    it("returns what readers see under one state key: stable over legacy, emptied as none", () => {
+        const legacy = { type: "im.ponies.room_emotes", stateKey: "", content: pack({ old: { url: "mxc://ex/o" } }) };
+        const stable = { type: "m.room.image_pack", stateKey: "", content: pack({ new: { url: "mxc://ex/n" } }) };
+        assert.deepEqual(currentPackContent(matrix([room("!r", "R", [legacy])]), "!r", ""), legacy.content);
+        assert.deepEqual(currentPackContent(matrix([room("!r", "R", [legacy, stable])]), "!r", ""), stable.content);
+        assert.equal(currentPackContent(matrix([room("!r", "R", [legacy, { ...stable, content: {} }])]), "!r", ""), null);
+        assert.equal(currentPackContent(matrix([]), "!missing", ""), null);
     });
 });

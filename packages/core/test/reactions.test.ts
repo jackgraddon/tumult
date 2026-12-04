@@ -4,7 +4,7 @@ import type { MatrixClient, MatrixEvent } from "matrix-js-sdk";
 
 import { assignLatestReaders, collectReactionShortcodes, collectReactions, sameTimeline } from "../src/timeline/feed.ts";
 import { reactionContent, reactionShortcode, toggleReaction } from "../src/rooms/reactions.ts";
-import { stickerContent } from "../src/rooms/stickers.ts";
+import { stickerContent, stickerInfo } from "../src/rooms/stickers.ts";
 import type { MessageView } from "../src/contract.ts";
 
 function reactionEvent(over: Record<string, unknown> = {}): MatrixEvent {
@@ -245,5 +245,28 @@ describe("stickerContent", () => {
         const sticker = { shortcode: "wave", url: "mxc://ex/w", body: "", usage: "sticker" as const, packName: "P" };
         assert.deepEqual(stickerContent(sticker), { body: "wave", url: "mxc://ex/w", info: {} });
         assert.throws(() => stickerContent({ ...sticker, url: "blob:x" }), /no uploaded image/);
+    });
+
+    it("carries the pack's declared info, keeping only well-formed fields", () => {
+        const sticker = { shortcode: "wave", url: "mxc://ex/w", body: "Wave", usage: "sticker" as const, packName: "P" };
+        assert.deepEqual(stickerContent(sticker, { w: 256, h: 128, mimetype: "image/webp", size: 9000, thumbnail_url: "x" }), {
+            body: "Wave",
+            url: "mxc://ex/w",
+            info: { w: 256, h: 128, mimetype: "image/webp", size: 9000 },
+        });
+    });
+});
+
+describe("stickerInfo", () => {
+    it("drops malformed fields and a lone dimension", () => {
+        assert.deepEqual(stickerInfo(undefined), {});
+        assert.deepEqual(stickerInfo([256, 256]), {});
+        assert.deepEqual(stickerInfo({ w: 256 }), {}, "a width alone reserves no box");
+        assert.deepEqual(stickerInfo({ w: 0, h: 10 }), {});
+        assert.deepEqual(stickerInfo({ w: 1.5, h: 10 }), {});
+        assert.deepEqual(stickerInfo({ w: 99_999, h: 10 }), {}, "absurd dimensions are not passed along");
+        assert.deepEqual(stickerInfo({ mimetype: "text/html" }), {}, "only image types");
+        assert.deepEqual(stickerInfo({ size: -1 }), {});
+        assert.deepEqual(stickerInfo({ w: 64, h: 32, mimetype: "image/gif", size: 0 }), { w: 64, h: 32, mimetype: "image/gif", size: 0 });
     });
 });
