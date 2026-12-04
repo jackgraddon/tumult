@@ -955,4 +955,47 @@ describe("desktop app (fake mode)", { timeout: 180_000 }, () => {
         assert.equal(app.windows().length, 1);
     });
 
+    // Last on purpose: it quits the app. The fake client keeps no state across
+    // runs, so a true relaunch cannot show the stale-document bug here (the
+    // unit tests and a manual run cover that); what this pins is the quit
+    // path itself — the page is asked to flush while a producer is live, the
+    // quit waits for it, and the app really exits instead of hanging.
+    it("asks the page to flush on quit while a Discord producer is live, then exits", async () => {
+        await page.evaluate(() => window.location.assign("app://tumult/dms"));
+        await page.waitForURL(/^app:\/\/tumult\/dms/, { timeout: 10_000 });
+        const socket = await connectDiscordIpc();
+        const framer = new DiscordFrameFramer();
+        const received: DiscordFrame[] = [];
+        socket.on("data", (chunk) => received.push(...framer.push(chunk)));
+        socket.write(encodeDiscordFrame(DISCORD_OP.HANDSHAKE, { v: 1, client_id: "smoke-quit" }));
+        await until(() => received.some((frame) => frame.payload?.evt === "READY"), "no handshake before quit");
+        socket.write(
+            encodeDiscordFrame(DISCORD_OP.FRAME, {
+                cmd: "SET_ACTIVITY",
+                nonce: "quit-set",
+                args: { pid: 2, activity: { type: 0, name: "Quit Game" } },
+            }),
+        );
+        await until(() => received.some((frame) => frame.payload?.nonce === "quit-set"), "SET before quit not acked");
+
+        const flushed: string[] = [];
+        page.on("console", (message) => {
+            if (message.text() === "smoke-quit-flush") flushed.push(message.text());
+        });
+        await page.evaluate(() => {
+            window.tumultNative?.onQuit?.(() => console.log("smoke-quit-flush"));
+        });
+
+        const closed = new Promise<void>((resolve) => app.once("close", () => resolve()));
+        const started = Date.now();
+        await app.evaluate(({ app: electronApp }) => electronApp.quit());
+        await Promise.race([
+            closed,
+            new Promise<never>((_, reject) => setTimeout(() => reject(new Error("the app did not exit after quit")), 8_000)),
+        ]);
+        assert.ok(Date.now() - started < 8_000);
+        assert.equal(flushed.length, 1, "the page was never asked to flush before the app quit");
+        socket.destroy();
+    });
+
 });
