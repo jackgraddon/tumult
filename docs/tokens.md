@@ -11,7 +11,7 @@ the token — an installed theme is a sparse overlay on this document (see
 references rather than colours: overriding the primitive they point at moves
 everything built on it.
 
-**327 tokens** — 93 primitives, 111 semantic, 123 component.
+**336 tokens** — 93 primitives, 111 semantic, 132 component.
 
 ## Primitives
 
@@ -272,6 +272,15 @@ everything built on it.
 | `--media-video-max-width` | size | `360px` | Inline video max width. |
 | `--media-video-max-height` | size | `280px` | Inline video max height. |
 | `--media-audio-max-width` | size | `320px` | Inline audio max width. |
+| `--link-preview-bg` | color | `var(--surface-raised)` | Link preview card background. |
+| `--link-preview-border` | color | `var(--border-default)` | Link preview card outline. |
+| `--link-preview-accent` | color | `var(--accent)` | Link preview card leading accent bar. |
+| `--link-preview-accent-width` | border-width | `var(--border-width-accent)` | Link preview card leading accent bar width. |
+| `--link-preview-radius` | radius | `var(--control-radius)` | Link preview card and thumbnail corner radius. |
+| `--link-preview-padding` | spacing | `var(--space-3)` | Link preview card padding. |
+| `--link-preview-gap` | spacing | `var(--space-1)` | Gap between a link preview's site, title, description and thumbnail. |
+| `--link-preview-max-width` | size | `432px` | Link preview card max width. |
+| `--link-preview-image-max-height` | size | `240px` | Link preview thumbnail max height. |
 | `--composer-bg` | color | `var(--surface-pane)` | Composer background. |
 | `--composer-input-bg` | color | `var(--surface-inset)` | Composer input background. |
 | `--composer-input-border` | color | `var(--border-default)` | Composer input border. |

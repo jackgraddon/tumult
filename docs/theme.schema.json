@@ -1003,6 +1003,42 @@
                     "type": "string",
                     "description": "Inline audio max width."
                 },
+                "link-preview-bg": {
+                    "type": "string",
+                    "description": "Link preview card background."
+                },
+                "link-preview-border": {
+                    "type": "string",
+                    "description": "Link preview card outline."
+                },
+                "link-preview-accent": {
+                    "type": "string",
+                    "description": "Link preview card leading accent bar."
+                },
+                "link-preview-accent-width": {
+                    "type": "string",
+                    "description": "Link preview card leading accent bar width."
+                },
+                "link-preview-radius": {
+                    "type": "string",
+                    "description": "Link preview card and thumbnail corner radius."
+                },
+                "link-preview-padding": {
+                    "type": "string",
+                    "description": "Link preview card padding."
+                },
+                "link-preview-gap": {
+                    "type": "string",
+                    "description": "Gap between a link preview's site, title, description and thumbnail."
+                },
+                "link-preview-max-width": {
+                    "type": "string",
+                    "description": "Link preview card max width."
+                },
+                "link-preview-image-max-height": {
+                    "type": "string",
+                    "description": "Link preview thumbnail max height."
+                },
                 "composer-bg": {
                     "type": "string",
                     "description": "Composer background."
@@ -2319,6 +2355,42 @@
                     "media-audio-max-width": {
                         "type": "string",
                         "description": "Inline audio max width."
+                    },
+                    "link-preview-bg": {
+                        "type": "string",
+                        "description": "Link preview card background."
+                    },
+                    "link-preview-border": {
+                        "type": "string",
+                        "description": "Link preview card outline."
+                    },
+                    "link-preview-accent": {
+                        "type": "string",
+                        "description": "Link preview card leading accent bar."
+                    },
+                    "link-preview-accent-width": {
+                        "type": "string",
+                        "description": "Link preview card leading accent bar width."
+                    },
+                    "link-preview-radius": {
+                        "type": "string",
+                        "description": "Link preview card and thumbnail corner radius."
+                    },
+                    "link-preview-padding": {
+                        "type": "string",
+                        "description": "Link preview card padding."
+                    },
+                    "link-preview-gap": {
+                        "type": "string",
+                        "description": "Gap between a link preview's site, title, description and thumbnail."
+                    },
+                    "link-preview-max-width": {
+                        "type": "string",
+                        "description": "Link preview card max width."
+                    },
+                    "link-preview-image-max-height": {
+                        "type": "string",
+                        "description": "Link preview thumbnail max height."
                     },
                     "composer-bg": {
                         "type": "string",
@@ -3637,6 +3709,42 @@
                     "media-audio-max-width": {
                         "type": "string",
                         "description": "Inline audio max width."
+                    },
+                    "link-preview-bg": {
+                        "type": "string",
+                        "description": "Link preview card background."
+                    },
+                    "link-preview-border": {
+                        "type": "string",
+                        "description": "Link preview card outline."
+                    },
+                    "link-preview-accent": {
+                        "type": "string",
+                        "description": "Link preview card leading accent bar."
+                    },
+                    "link-preview-accent-width": {
+                        "type": "string",
+                        "description": "Link preview card leading accent bar width."
+                    },
+                    "link-preview-radius": {
+                        "type": "string",
+                        "description": "Link preview card and thumbnail corner radius."
+                    },
+                    "link-preview-padding": {
+                        "type": "string",
+                        "description": "Link preview card padding."
+                    },
+                    "link-preview-gap": {
+                        "type": "string",
+                        "description": "Gap between a link preview's site, title, description and thumbnail."
+                    },
+                    "link-preview-max-width": {
+                        "type": "string",
+                        "description": "Link preview card max width."
+                    },
+                    "link-preview-image-max-height": {
+                        "type": "string",
+                        "description": "Link preview thumbnail max height."
                     },
                     "composer-bg": {
                         "type": "string",

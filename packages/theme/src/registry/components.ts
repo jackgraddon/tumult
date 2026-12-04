@@ -59,6 +59,17 @@ export const COMPONENT_TOKENS: TokenDef[] = [
     { name: "media-video-max-height", tier: "component", kind: "size", description: "Inline video max height." },
     { name: "media-audio-max-width", tier: "component", kind: "size", description: "Inline audio max width." },
 
+    // Link preview card (under a message's text)
+    { name: "link-preview-bg", tier: "component", kind: "color", value: v("surface-raised"), description: "Link preview card background." },
+    { name: "link-preview-border", tier: "component", kind: "color", value: v("border-default"), description: "Link preview card outline." },
+    { name: "link-preview-accent", tier: "component", kind: "color", value: v("accent"), description: "Link preview card leading accent bar." },
+    { name: "link-preview-accent-width", tier: "component", kind: "border-width", value: v("border-width-accent"), description: "Link preview card leading accent bar width." },
+    { name: "link-preview-radius", tier: "component", kind: "radius", value: v("control-radius"), description: "Link preview card and thumbnail corner radius." },
+    { name: "link-preview-padding", tier: "component", kind: "spacing", value: v("space-3"), description: "Link preview card padding." },
+    { name: "link-preview-gap", tier: "component", kind: "spacing", value: v("space-1"), description: "Gap between a link preview's site, title, description and thumbnail." },
+    { name: "link-preview-max-width", tier: "component", kind: "size", description: "Link preview card max width." },
+    { name: "link-preview-image-max-height", tier: "component", kind: "size", description: "Link preview thumbnail max height." },
+
     // Composer
     { name: "composer-bg", tier: "component", kind: "color", value: v("surface-pane"), description: "Composer background." },
     { name: "composer-input-bg", tier: "component", kind: "color", value: v("surface-inset"), description: "Composer input background." },

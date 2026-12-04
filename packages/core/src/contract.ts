@@ -14,7 +14,7 @@
  * against this at install (see `@tumult/ui`'s `checkManifestCompatibility`),
  * so it must stay a value module: nothing in it may import the SDK.
  */
-export const CONTRACT_VERSION = "1.15.0";
+export const CONTRACT_VERSION = "1.16.0";
 
 /** Cancels a subscription created by {@link Subscribable.subscribe}. */
 export interface Subscription {
@@ -874,6 +874,96 @@ export interface EncryptedAttachment {
 }
 
 /**
+ * A link preview card's data: the OpenGraph subset Tumult draws. Plain JSON,
+ * built from either the homeserver's `preview_url` answer or a sender's
+ * embedded {@link BEEPER_LINK_PREVIEWS_KEY} entry — never from fetching the
+ * page in the browser (CORS forbids it, and it would hand the reader's IP to
+ * every linked site).
+ */
+export interface UrlPreview {
+    /** The link this preview describes (the one in the message body). */
+    url: string;
+    /** `og:site_name`, or null. */
+    siteName: string | null;
+    /** `og:title`, or null. A preview with neither title nor description is not returned. */
+    title: string | null;
+    /** `og:description`, or null. */
+    description: string | null;
+    /** The thumbnail, or null when the page names none the server could fetch. */
+    image: UrlPreviewImage | null;
+}
+
+/** A preview's thumbnail: an `mxc://` the homeserver (or sender) uploaded. */
+export interface UrlPreviewImage {
+    /** `mxc://` URI — resolve with `resolveMedia()`; for an encrypted thumbnail, the ciphertext's (use `file`). */
+    mxc: string;
+    /** Encrypted thumbnail of a send-side preview in an E2EE room; resolve with `resolveEncryptedMedia()`. */
+    file: EncryptedAttachment | null;
+    /** Intrinsic size, or null when unknown. */
+    width: number | null;
+    height: number | null;
+}
+
+/** Ask {@link ChatClient.urlPreview} for one link seen in one room. */
+export interface UrlPreviewRequest {
+    /** An absolute http(s) URL. Anything else answers null with no request. */
+    url: string;
+    /** The room the link was seen in: it decides the encryption gate. */
+    roomId: string;
+    /**
+     * Allow a request for a link seen in an ENCRYPTED room. Off by default:
+     * the preview API hands the URL to the homeserver in the clear, which an
+     * end-to-end encrypted room exists to avoid (Element disables it there too).
+     */
+    allowEncrypted?: boolean;
+}
+
+/**
+ * Send-side link previews (MSC4095, as Beeper and Element X send them): an
+ * array of OpenGraph objects on the message content. Present-and-empty means
+ * the sender chose to send no preview; a reader honours that.
+ */
+export const BEEPER_LINK_PREVIEWS_KEY = "com.beeper.linkpreviews";
+
+function ogString(og: Readonly<Record<string, unknown>>, key: string): string | null {
+    const value = og[key];
+    if (typeof value !== "string") return null;
+    const trimmed = value.trim();
+    return trimmed === "" ? null : trimmed;
+}
+
+function ogSize(og: Readonly<Record<string, unknown>>, key: string): number | null {
+    const raw = og[key];
+    const value = typeof raw === "string" ? Number(raw) : raw;
+    return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+/**
+ * Map an OpenGraph object — the homeserver's `preview_url` body or one
+ * {@link BEEPER_LINK_PREVIEWS_KEY} entry — to a {@link UrlPreview}. Pure and
+ * SDK-free, so core and the UI read the two sources with ONE rule. Returns
+ * null when there is nothing to show (no title and no description).
+ */
+export function previewFromOpenGraph(og: unknown, url: string): UrlPreview | null {
+    if (!og || typeof og !== "object" || Array.isArray(og)) return null;
+    const fields = og as Readonly<Record<string, unknown>>;
+    const title = ogString(fields, "og:title");
+    const description = ogString(fields, "og:description");
+    if (!title && !description) return null;
+    const encrypted = fields["beeper:image:encryption"];
+    const file =
+        encrypted && typeof encrypted === "object" && typeof (encrypted as { url?: unknown }).url === "string"
+            ? (encrypted as EncryptedAttachment)
+            : null;
+    const mxc = file?.url ?? ogString(fields, "og:image");
+    const image =
+        mxc && mxc.startsWith("mxc://")
+            ? { mxc, file, width: ogSize(fields, "og:image:width"), height: ogSize(fields, "og:image:height") }
+            : null;
+    return { url, siteName: ogString(fields, "og:site_name"), title, description, image };
+}
+
+/**
  * Content key carrying an image's alt text. The spec has no alt field since
  * v1.10 made a differing `body` the caption (MSC2530), so it is namespaced.
  */
@@ -1213,6 +1303,16 @@ export interface ChatClient {
      * and decrypts it. Typically a `blob:` URL. Rejects on failure.
      */
     resolveEncryptedMedia(file: EncryptedAttachment): Promise<string>;
+    /**
+     * A link preview from the homeserver's URL preview API
+     * (`/_matrix/client/v1/media/preview_url`, authenticated media), or null
+     * when there is none to show. Never rejects: a failure is "no preview".
+     * Answers are cached per URL for the session; a 4xx is remembered as
+     * "none", a network error or 5xx may be asked again later. Refuses —
+     * without a request — a non-http(s) URL, and a room that is encrypted
+     * unless `allowEncrypted` is set.
+     */
+    urlPreview(request: UrlPreviewRequest): Promise<UrlPreview | null>;
     /**
      * Request browser notification permission from the user.
      *

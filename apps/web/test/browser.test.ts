@@ -578,6 +578,63 @@ describe("browser smoke test (fake client)", () => {
         );
     });
 
+    it("shows link previews under the first link, reserves the thumbnail, and honours the setting", async () => {
+        // The fake answers for example.com after a delay and its thumbnail
+        // bytes are a 100x100 SVG while the preview says 1200x630: a box with
+        // the PREVIEW's ratio can only be the reservation, never the decode.
+        const cards = page.getByTestId("link-preview");
+        const example = cards.filter({ hasText: "Example Domain" });
+        const embedded = cards.filter({ hasText: "Embedded preview" });
+        await example.waitFor({ timeout: 10_000 });
+        await embedded.waitFor({ timeout: 10_000 });
+        assert.equal(await example.count(), 1, "only the first link gets a card");
+
+        const row = page.locator(".tumult-row", { has: example });
+        const thumb = example.locator(".tumult-link-preview-image");
+        const before = { box: await thumb.boundingBox(), row: await row.boundingBox() };
+        await example.locator("img").waitFor({ timeout: 10_000 });
+        await page.waitForFunction(
+            () => {
+                const img = document.querySelector<HTMLImageElement>(".tumult-link-preview-image img");
+                return !!img && img.complete && img.naturalWidth > 0;
+            },
+            undefined,
+            { timeout: 10_000 },
+        );
+        const after = { box: await thumb.boundingBox(), row: await row.boundingBox() };
+        assert.ok(before.box && before.row && after.box && after.row, "card boxes");
+        assert.ok(
+            Math.abs(after.box.height - before.box.height) < 1 && Math.abs(after.row.height - before.row.height) < 1,
+            `decoding the thumbnail moved the row: ${before.row.height} -> ${after.row.height}`,
+        );
+        assert.ok(
+            Math.abs(after.box.width / after.box.height - 1200 / 630) < 0.02,
+            `thumbnail box ${after.box.width}x${after.box.height} does not follow the preview's 1200x630`,
+        );
+        assert.equal(await example.getAttribute("rel"), "noopener noreferrer nofollow");
+
+        // A sender's own preview is drawn with no request of its own.
+        const asked = await page.evaluate(
+            () => (window as unknown as { __tumultFake: { urlPreviewRequests: string[] } }).__tumultFake.urlPreviewRequests,
+        );
+        assert.ok(asked.length > 0 && asked.every((url) => url.startsWith("https://example.com/")), `asked: ${asked.join(", ")}`);
+
+        // The setting hides every card, and turning it back on restores them.
+        const setEnabled = async (on: boolean): Promise<void> => {
+            await page.locator(".tumult-userbar-gear").click();
+            await page.locator(".tumult-settings").waitFor({ timeout: 10_000 });
+            await page.getByRole("tab", { name: "Appearance" }).click();
+            const box = page.getByTestId("link-previews-enabled");
+            await (on ? box.check() : box.uncheck());
+            await page.keyboard.press("Escape");
+            await page.locator(".tumult-settings").waitFor({ state: "hidden", timeout: 5_000 });
+        };
+        await setEnabled(false);
+        await cards.first().waitFor({ state: "detached", timeout: 5_000 });
+        await setEnabled(true);
+        await example.waitFor({ timeout: 10_000 });
+    });
+
     it("marks a room read when it is opened, even with a tall timeline", async () => {
         // The old open path checked `isNearBottom()` BEFORE pinning, so a first
         // batch taller than the viewport never sent a receipt. Use the seeded

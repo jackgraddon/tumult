@@ -54,6 +54,8 @@ import type {
     Subscription,
     ThreadSummary,
     TypingState,
+    UrlPreview,
+    UrlPreviewRequest,
     UserSearchResult,
     VerificationState,
 } from "./contract.ts";
@@ -94,6 +96,7 @@ import { MediaResolver } from "./media/resolver.ts";
 import { NotificationTracker } from "./notifications/tracker.ts";
 import { PresencePoller } from "./rooms/presence.ts";
 import { RoomListPublisher } from "./rooms/room-list.ts";
+import { UrlPreviews } from "./media/url-preview.ts";
 import { onDecryptedRebuild, TimelineFeed } from "./timeline/feed.ts";
 import { VerificationManager } from "./verification/manager.ts";
 import { OAuthLogin, type AuthNavigator, type ClientMetadata } from "./auth/oauth.ts";
@@ -189,6 +192,7 @@ export class MatrixChatClient implements ChatClient {
     private readonly cryptoCtl: CryptoController;
     /** The published room list, its warm seed and shell cache (rooms/room-list.ts). */
     private readonly roomList: RoomListPublisher;
+    private readonly urlPreviews: UrlPreviews;
     /** Sync loop actually running; set in bootstrap before startClient. */
     private activeSyncMode: ActiveSyncMode = "classic";
 
@@ -266,6 +270,7 @@ export class MatrixChatClient implements ChatClient {
         this.ownActivityCtl = new OwnActivityController(this.ctx);
         this.cryptoCtl = new CryptoController(this.ctx, { rebuildTimelines: () => this.timelines?.rebuildAll() });
         this.roomList = new RoomListPublisher(this.ctx);
+        this.urlPreviews = new UrlPreviews(this.ctx);
     }
 
     public get session(): Subscribable<SessionView | null> {
@@ -696,6 +701,7 @@ export class MatrixChatClient implements ChatClient {
         this._notifications?.detachAll();
         this._notifications = null;
         this.roomList.detach();
+        this.urlPreviews.clear();
         // stop() already detached the poller before stopClient(); detachAll is
         // idempotent, so the second call here is a no-op on that path.
         this._presence?.detachAll();
@@ -1136,6 +1142,10 @@ export class MatrixChatClient implements ChatClient {
     public async resolveEncryptedMedia(file: EncryptedAttachment): Promise<string> {
         const media = await this.waitForMedia();
         return media.resolveEncrypted(file);
+    }
+
+    public urlPreview(request: UrlPreviewRequest): Promise<UrlPreview | null> {
+        return this.urlPreviews.preview(request);
     }
 
     public async requestNotificationPermission(): Promise<NotificationPermission> {

@@ -37,6 +37,7 @@ import RoomDialog from "../rooms/RoomDialog.vue";
 import DecryptionPlaceholder from "./renderers/DecryptionPlaceholder.vue";
 import UnknownEvent from "./renderers/UnknownEvent.vue";
 import RelatedEvents from "./RelatedEvents.vue";
+import LinkPreview from "./LinkPreview.vue";
 import EmoteImage from "../emoji/EmoteImage.vue";
 import ReactionPicker from "../emoji/ReactionPicker.vue";
 
@@ -325,6 +326,7 @@ function cancelEdit(): void {
                         :message="message"
                     />
                     <component :is="renderer" v-else-if="!editing" :message="message" />
+                    <LinkPreview v-if="message.decryption === 'ok' && !editing" :message="message" :room-id="roomId" />
                     <RelatedEvents
                         v-if="message.decryption === 'ok' && message.relatedEvents.length > 0"
                         :events="message.relatedEvents"
