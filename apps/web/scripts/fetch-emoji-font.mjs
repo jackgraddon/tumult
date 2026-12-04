@@ -1,30 +1,33 @@
 #!/usr/bin/env node
 /**
- * Vendor Noto Color Emoji (SIL OFL 1.1) into `public/fonts/emoji/`, in the two
- * colour formats browsers disagree on, and write the `@font-face` rules that
- * pick between them.
+ * Vendor Noto Color Emoji (SIL OFL 1.1) into `public/fonts/emoji/` as COLRv1
+ * (vector layers + gradients: Chromium, Electron, Firefox) and write the
+ * `@font-face` rules for it.
  *
- *   COLRv1   — vector layers + gradients. Chromium, Electron, Firefox.
- *   OT-SVG   — the same artwork as SVG documents. Safari (no COLRv1 support).
+ * Google Fonts builds it from the upstream noto-emoji sources and serves it as
+ * sliced woff2 files (one slice per unicode-range, so a page only downloads
+ * the slices it renders). This script asks for the stylesheet as Chrome and
+ * downloads every slice. Nothing is fetched at runtime: the app serves these
+ * files itself under `font-src 'self'`.
  *
- * Google Fonts already builds both from the upstream noto-emoji sources and
- * serves them as identically sliced woff2 files (one slice per unicode-range,
- * so a page only downloads the slices it renders). This script asks for the
- * stylesheet twice — once as Chrome, once as Safari — downloads every slice,
- * and checks both builds slice the same way. Nothing is fetched at runtime:
- * the app serves these files itself under `font-src 'self'`.
+ * Every rule's only source carries a `tech()` hint:
  *
- * Every rule lists BOTH sources with a `tech()` hint, COLRv1 first:
+ *   src: url(colrv1.N.woff2) format("woff2") tech(color-COLRv1);
  *
- *   src: url(colrv1.N.woff2) format("woff2") tech(color-COLRv1),
- *        url(svg.N.woff2)    format("woff2") tech(color-SVG);
+ * A browser that cannot read COLRv1 skips it, gets no Tumult Emoji at all and
+ * falls through to the next family in `font-emoji` — the system emoji font,
+ * which is the safe failure. A tech-less source would be drawn from the font's
+ * crude monochrome outlines instead (the "fat, pixelated" Safari bug).
  *
- * A browser takes the first source whose tech it supports and SKIPS the rest.
- * There is deliberately no tech-less source: a COLRv1 font drawn by a browser
- * that cannot read COLRv1 falls back to its crude monochrome outlines (the
- * "fat, pixelated" Safari bug). A browser that supports neither format gets no
- * Tumult Emoji at all and falls through to the system emoji font, which is the
- * safe failure.
+ * There is deliberately no OpenType-SVG build for Safari any more. Google's
+ * SVG build has EMPTY `glyf` outlines (every glyph is zero contours; the art
+ * lives only in the `SVG ` table), so wherever the SVG table is not painted the
+ * glyph is claimed by the face and drawn as nothing — a user's Safari 27 showed
+ * blank picker cells, with only `FE0F` sequences (outside that slice's range,
+ * so matched to Apple Color Emoji as a cluster) drawing at all. It did not
+ * reproduce locally, so the cause of the unpainted table is unknown; dropping
+ * the build removes the dependency instead. Apple platforms
+ * have Apple Color Emoji, which the default `font-emoji` stack lists first.
  *
  * Usage: node apps/web/scripts/fetch-emoji-font.mjs
  */
@@ -34,11 +37,7 @@ import { fileURLToPath } from "node:url";
 
 const FAMILY = "Tumult Emoji";
 const CSS_URL = "https://fonts.googleapis.com/css2?family=Noto+Color+Emoji";
-const AGENTS = {
-    colrv1: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
-    svg: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Safari/605.1.15",
-};
-const TECH = { colrv1: "color-COLRv1", svg: "color-SVG" };
+const AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 
 const out = join(dirname(fileURLToPath(import.meta.url)), "..", "public", "fonts", "emoji");
 
@@ -60,36 +59,28 @@ async function stylesheet(agent) {
     return parse(await response.text());
 }
 
-const builds = {};
-for (const [name, agent] of Object.entries(AGENTS)) builds[name] = await stylesheet(agent);
-
-const count = builds.colrv1.length;
-if (count === 0 || builds.svg.length !== count || builds.svg.some((face, i) => face.range !== builds.colrv1[i].range)) {
-    throw new Error("COLRv1 and SVG builds are sliced differently; refusing to pair them");
-}
-const version = /\/s\/notocoloremoji\/(v\d+)\//.exec(builds.colrv1[0].url)?.[1] ?? "unknown";
+const faces = await stylesheet(AGENT);
+const count = faces.length;
+if (count === 0) throw new Error("Google Fonts returned no @font-face rules");
+const version = /\/s\/notocoloremoji\/(v\d+)\//.exec(faces[0].url)?.[1] ?? "unknown";
 
 await mkdir(out, { recursive: true });
 let total = 0;
-for (const [name, faces] of Object.entries(builds)) {
-    for (const [i, face] of faces.entries()) {
-        const response = await fetch(face.url);
-        if (!response.ok) throw new Error(`${face.url}: HTTP ${response.status}`);
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        total += bytes.length;
-        await writeFile(join(out, `noto-${name}.${i}.woff2`), bytes);
-    }
+for (const [i, face] of faces.entries()) {
+    const response = await fetch(face.url);
+    if (!response.ok) throw new Error(`${face.url}: HTTP ${response.status}`);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    total += bytes.length;
+    await writeFile(join(out, `noto-colrv1.${i}.woff2`), bytes);
 }
 
-const rules = builds.colrv1.map(
+const rules = faces.map(
     (face, i) => `@font-face {
     font-family: "${FAMILY}";
     font-style: normal;
     font-weight: 400;
     font-display: swap;
-    src:
-        url("/fonts/emoji/noto-colrv1.${i}.woff2") format("woff2") tech(${TECH.colrv1}),
-        url("/fonts/emoji/noto-svg.${i}.woff2") format("woff2") tech(${TECH.svg});
+    src: url("/fonts/emoji/noto-colrv1.${i}.woff2") format("woff2") tech(color-COLRv1);
     unicode-range: ${face.range};
 }`,
 );
@@ -98,13 +89,13 @@ const css = `/*
  * GENERATED by apps/web/scripts/fetch-emoji-font.mjs — do not edit by hand.
  *
  * Noto Color Emoji (Google Fonts ${version}), self-hosted under the SIL Open Font
- * License 1.1 (see ../OFL-noto-emoji.txt). One family, "${FAMILY}", in two
- * colour formats picked per browser by tech(): COLRv1 for Chromium, Electron
- * and Firefox, OpenType-SVG for Safari. There is no tech-less source on
- * purpose — see the script for why. Themes choose the emoji family through the
- * \`font-emoji\` token; this file only makes "${FAMILY}" available.
+ * License 1.1 (see ../OFL-noto-emoji.txt). One family, "${FAMILY}", as COLRv1
+ * only (Chromium, Electron, Firefox); a browser without COLRv1 skips it and
+ * falls through to the system emoji font. No tech-less source and no SVG build
+ * on purpose — see the script for why. Themes choose the emoji family through
+ * the \`font-emoji\` token; this file only makes "${FAMILY}" available.
  */
 ${rules.join("\n\n")}
 `;
 await writeFile(join(out, "emoji.css"), css);
-console.log(`wrote ${count * 2} slices (${(total / 1e6).toFixed(1)} MB, ${version}) and emoji.css to ${out}`);
+console.log(`wrote ${count} slices (${(total / 1e6).toFixed(1)} MB, ${version}) and emoji.css to ${out}`);

@@ -69,7 +69,7 @@ export const SEMANTIC_TOKENS: TokenDef[] = [
 
     // Typography
     { name: "font-sans", tier: "semantic", kind: "typography", value: v("prim-font-sans"), description: "UI font. The built-in theme composes it as the text stack followed by `font-emoji`, so a theme that replaces it should end it with `var(--font-emoji)` to keep emoji." },
-    { name: "font-emoji", tier: "semantic", kind: "typography", value: v("prim-font-emoji"), description: "Emoji font. Defaults to the bundled \"Tumult Emoji\" (Noto Color Emoji); name an installed family such as \"Apple Color Emoji\" to use it instead. Themes cannot load fonts, so keep a fallback after it." },
+    { name: "font-emoji", tier: "semantic", kind: "typography", value: v("prim-font-emoji"), description: "Emoji font. Defaults to Apple Color Emoji on Apple platforms and the bundled \"Tumult Emoji\" (Noto Color Emoji, COLRv1) elsewhere; name an installed family to use it instead. Themes cannot load fonts, so keep a fallback after it." },
     { name: "font-mono", tier: "semantic", kind: "typography", value: v("prim-font-mono"), description: "Mono font." },
     { name: "text-2xs", tier: "semantic", kind: "typography", value: v("prim-text-2xs"), description: "9px." },
     { name: "text-xs", tier: "semantic", kind: "typography", value: v("prim-text-xs"), description: "12px." },

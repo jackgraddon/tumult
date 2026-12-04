@@ -80,13 +80,13 @@ jobs:
         path: packages/*/coverage/lcov.info
         if-no-files-found: warn
 
-    - name: Install Firefox for the browser smoke test
+    - name: Install Firefox and WebKit for the browser smoke test
       # The smoke test runs a `--mode fake` build: no homeserver, no network
       # (see apps/web/test/browser.test.ts docstring), so it is safe in CI.
       # `playwright` is a devDependency of @tumult/web, not of the root, so it
       # must be run through the filter — a root-level `pnpm exec playwright`
       # fails with "Command not found".
-      run: pnpm --filter @tumult/web exec playwright install --with-deps firefox
+      run: pnpm --filter @tumult/web exec playwright install --with-deps firefox webkit
 
     - name: Browser Smoke Test
       run: pnpm --filter @tumult/web test:browser

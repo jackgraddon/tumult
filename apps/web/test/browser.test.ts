@@ -5,7 +5,7 @@ import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { Browser, BrowserContext, Locator, Page } from "playwright";
-import { firefox } from "playwright";
+import { firefox, webkit } from "playwright";
 import type { PreviewServer } from "vite";
 import { build, preview } from "vite";
 
@@ -23,7 +23,7 @@ import { toHexColor } from "../../../packages/ui/src/theme/color.ts";
  * the shell's DOM survives real navigation, and that light mode really flips
  * every colour through the emitted CSS — the token pipeline end to end.
  *
- * Needs Firefox once: `pnpm exec playwright install firefox`, plus built
+ * Needs Firefox and WebKit once: `pnpm exec playwright install firefox webkit`, plus built
  * dependencies (`pnpm --filter @tumult/core build && pnpm --filter @tumult/theme
  * build`) for the theme CSS and the fake client's dist. Both are wired into the
  * package's `pretest:browser`.
@@ -2790,6 +2790,65 @@ describe("browser smoke test (fake client)", () => {
         assert.deepEqual(errors, [], "the login view threw");
 
         await fresh.close();
+    });
+
+    it("draws emoji in WebKit: system font on macOS, bundled COLRv1 elsewhere", async () => {
+        // Safari once drew most picker emoji as BLANK cells: emoji.css offered
+        // it an OpenType-SVG build of Noto whose `glyf` outlines are all empty,
+        // so a glyph the face claimed but whose SVG was not painted came out as
+        // nothing. The bundled face is now COLRv1-only and the stack puts
+        // Apple Color Emoji first. What WebKit does with the bundle depends on
+        // the platform: macOS has the Apple font, so no bundled slice may load
+        // (and WebKit there cannot read COLRv1 anyway); Linux WebKit has no
+        // Apple font, so falling through to the bundled face is correct. Both
+        // must END with a painted colour emoji.
+        const engine = await webkit.launch();
+        try {
+            const target = await engine.newPage();
+            const fontRequests: string[] = [];
+            target.on("request", (request) => {
+                if (/\/fonts\/emoji\/.*\.woff2$/.test(request.url())) fontRequests.push(request.url());
+            });
+            await target.goto(`${origin}/login`, { waitUntil: "load" });
+            const probe = await target.evaluate(async () => {
+                const stack = getComputedStyle(document.documentElement).getPropertyValue("--font-emoji").trim();
+                await document.fonts.load(`16px ${stack}`, "\u{1F600}").catch(() => []);
+                await document.fonts.ready;
+                const canvas = document.createElement("canvas");
+                canvas.width = 64;
+                canvas.height = 64;
+                const ctx = canvas.getContext("2d");
+                let colored = 0;
+                if (ctx) {
+                    ctx.font = `32px ${stack}`;
+                    ctx.textBaseline = "top";
+                    ctx.fillText("\u{1F600}", 4, 4);
+                    const pixels = ctx.getImageData(0, 0, 64, 64).data;
+                    for (let i = 0; i < pixels.length; i += 4) {
+                        const [r, g, b, a] = [pixels[i] ?? 0, pixels[i + 1] ?? 0, pixels[i + 2] ?? 0, pixels[i + 3] ?? 0];
+                        if (a > 0 && !(r === g && g === b)) colored += 1;
+                    }
+                }
+                return {
+                    stack,
+                    colored,
+                    statuses: [...document.fonts].filter((face) => face.family.includes("Tumult Emoji")).map((face) => face.status),
+                };
+            });
+            assert.match(probe.stack, /^"Apple Color Emoji"/, "the emoji stack must try the Apple system font first");
+            assert.ok(probe.statuses.length > 0, "emoji.css declared no Tumult Emoji faces");
+            assert.ok(probe.colored > 0, "WebKit painted the emoji without colour (blank or monochrome)");
+            if (process.platform === "darwin") {
+                assert.equal(
+                    probe.statuses.includes("loaded"),
+                    false,
+                    `WebKit loaded a bundled emoji face (${probe.statuses.join(", ")}); Apple Color Emoji must win on macOS`,
+                );
+                assert.deepEqual(fontRequests, [], "WebKit downloaded a bundled emoji slice it cannot draw");
+            }
+        } finally {
+            await engine.close();
+        }
     });
 
     // --- Shell polish: focus visibility and motion ---------------------------
