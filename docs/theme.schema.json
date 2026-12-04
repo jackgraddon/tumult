@@ -185,7 +185,7 @@
                 },
                 "prim-font-emoji": {
                     "type": "string",
-                    "description": "Emoji font stack: the bundled \"Tumult Emoji\" (Noto Color Emoji), system emoji fallbacks, then a generic family."
+                    "description": "Emoji font stack: \"Apple Color Emoji\" where installed (Apple platforms), else the bundled \"Tumult Emoji\" (Noto Color Emoji, COLRv1), then system emoji fallbacks and a generic family."
                 },
                 "prim-font-mono": {
                     "type": "string",
@@ -577,7 +577,7 @@
                 },
                 "font-emoji": {
                     "type": "string",
-                    "description": "Emoji font. Defaults to the bundled \"Tumult Emoji\" (Noto Color Emoji); name an installed family such as \"Apple Color Emoji\" to use it instead. Themes cannot load fonts, so keep a fallback after it."
+                    "description": "Emoji font. Defaults to Apple Color Emoji on Apple platforms and the bundled \"Tumult Emoji\" (Noto Color Emoji, COLRv1) elsewhere; name an installed family to use it instead. Themes cannot load fonts, so keep a fallback after it."
                 },
                 "font-mono": {
                     "type": "string",
@@ -1502,7 +1502,7 @@
                     },
                     "prim-font-emoji": {
                         "type": "string",
-                        "description": "Emoji font stack: the bundled \"Tumult Emoji\" (Noto Color Emoji), system emoji fallbacks, then a generic family."
+                        "description": "Emoji font stack: \"Apple Color Emoji\" where installed (Apple platforms), else the bundled \"Tumult Emoji\" (Noto Color Emoji, COLRv1), then system emoji fallbacks and a generic family."
                     },
                     "prim-font-mono": {
                         "type": "string",
@@ -1894,7 +1894,7 @@
                     },
                     "font-emoji": {
                         "type": "string",
-                        "description": "Emoji font. Defaults to the bundled \"Tumult Emoji\" (Noto Color Emoji); name an installed family such as \"Apple Color Emoji\" to use it instead. Themes cannot load fonts, so keep a fallback after it."
+                        "description": "Emoji font. Defaults to Apple Color Emoji on Apple platforms and the bundled \"Tumult Emoji\" (Noto Color Emoji, COLRv1) elsewhere; name an installed family to use it instead. Themes cannot load fonts, so keep a fallback after it."
                     },
                     "font-mono": {
                         "type": "string",
@@ -2820,7 +2820,7 @@
                     },
                     "prim-font-emoji": {
                         "type": "string",
-                        "description": "Emoji font stack: the bundled \"Tumult Emoji\" (Noto Color Emoji), system emoji fallbacks, then a generic family."
+                        "description": "Emoji font stack: \"Apple Color Emoji\" where installed (Apple platforms), else the bundled \"Tumult Emoji\" (Noto Color Emoji, COLRv1), then system emoji fallbacks and a generic family."
                     },
                     "prim-font-mono": {
                         "type": "string",
@@ -3212,7 +3212,7 @@
                     },
                     "font-emoji": {
                         "type": "string",
-                        "description": "Emoji font. Defaults to the bundled \"Tumult Emoji\" (Noto Color Emoji); name an installed family such as \"Apple Color Emoji\" to use it instead. Themes cannot load fonts, so keep a fallback after it."
+                        "description": "Emoji font. Defaults to Apple Color Emoji on Apple platforms and the bundled \"Tumult Emoji\" (Noto Color Emoji, COLRv1) elsewhere; name an installed family to use it instead. Themes cannot load fonts, so keep a fallback after it."
                     },
                     "font-mono": {
                         "type": "string",

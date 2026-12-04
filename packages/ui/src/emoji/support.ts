@@ -19,14 +19,14 @@ export type EmojiSupportProbe = (unicode: string) => boolean;
 const SIZE = 20;
 
 /** Used when the theme's `--font-emoji` cannot be read (no stylesheet yet). */
-const FALLBACK_STACK = '"Tumult Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+const FALLBACK_STACK = '"Apple Color Emoji", "Tumult Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
 
 /**
  * A probe backed by an offscreen canvas, or `null` outside a browser.
  *
  * It draws with the theme's own emoji stack (`--font-emoji`), so it judges
- * the fonts the app will actually use — the bundled Noto first, the system
- * emoji font after it. A canvas never triggers a web-font download, so
+ * the fonts the app will actually use — Apple Color Emoji where it exists,
+ * else the bundled Noto, else the system emoji font. A canvas never triggers a web-font download, so
  * `sample` (every character that will be probed) is loaded first: the
  * browser fetches exactly the unicode-range slices that text touches.
  */

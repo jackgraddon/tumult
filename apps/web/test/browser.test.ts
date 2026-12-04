@@ -5,7 +5,7 @@ import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { Browser, BrowserContext, Locator, Page } from "playwright";
-import { firefox } from "playwright";
+import { firefox, webkit } from "playwright";
 import type { PreviewServer } from "vite";
 import { build, preview } from "vite";
 
@@ -23,7 +23,7 @@ import { toHexColor } from "../../../packages/ui/src/theme/color.ts";
  * the shell's DOM survives real navigation, and that light mode really flips
  * every colour through the emitted CSS — the token pipeline end to end.
  *
- * Needs Firefox once: `pnpm exec playwright install firefox`, plus built
+ * Needs Firefox and WebKit once: `pnpm exec playwright install firefox webkit`, plus built
  * dependencies (`pnpm --filter @tumult/core build && pnpm --filter @tumult/theme
  * build`) for the theme CSS and the fake client's dist. Both are wired into the
  * package's `pretest:browser`.
@@ -2684,6 +2684,42 @@ describe("browser smoke test (fake client)", () => {
         assert.deepEqual(errors, [], "the login view threw");
 
         await fresh.close();
+    });
+
+    it("offers WebKit no bundled emoji face, so Safari draws the system emoji font", async () => {
+        // Safari once drew most picker emoji as BLANK cells: emoji.css offered
+        // it an OpenType-SVG build of Noto whose `glyf` outlines are all empty,
+        // so a glyph the face claimed but whose SVG was not painted came out as
+        // nothing. The bundled face is now COLRv1-only; WebKit cannot read
+        // COLRv1, so every "Tumult Emoji" face must fail to load there and the
+        // stack falls through to the system emoji font. The stack itself puts
+        // Apple Color Emoji first, so Apple platforms never reach the bundle.
+        const engine = await webkit.launch();
+        try {
+            const target = await engine.newPage();
+            const fontRequests: string[] = [];
+            target.on("request", (request) => {
+                if (/\/fonts\/emoji\/.*\.woff2$/.test(request.url())) fontRequests.push(request.url());
+            });
+            await target.goto(`${origin}/login`, { waitUntil: "load" });
+            const faces = await target.evaluate(async () => {
+                await document.fonts.load('16px "Tumult Emoji"', "\u{1F600}").catch(() => []);
+                return {
+                    stack: getComputedStyle(document.documentElement).getPropertyValue("--font-emoji").trim(),
+                    statuses: [...document.fonts].filter((face) => face.family.includes("Tumult Emoji")).map((face) => face.status),
+                };
+            });
+            assert.match(faces.stack, /^"Apple Color Emoji"/, "the emoji stack must try the Apple system font first");
+            assert.ok(faces.statuses.length > 0, "emoji.css declared no Tumult Emoji faces");
+            assert.equal(
+                faces.statuses.includes("loaded"),
+                false,
+                `WebKit loaded a bundled emoji face (${faces.statuses.join(", ")}); it must fall through to the system font`,
+            );
+            assert.deepEqual(fontRequests, [], "WebKit downloaded a bundled emoji slice it cannot draw");
+        } finally {
+            await engine.close();
+        }
     });
 
     // --- Shell polish: focus visibility and motion ---------------------------

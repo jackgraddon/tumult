@@ -577,10 +577,11 @@ To add one: drop `public/themes/<id>.json` and an `index.json` entry — no code
 - **Fonts and images.** Token values reject `url()` outright, and advanced CSS
   accepts only `data:`/`blob:` references — so a theme cannot phone home. Load
   fonts your own way; a theme can name a family (`font-sans`) but not a source.
-  The same holds for emoji: `font-emoji` defaults to the bundled "Tumult Emoji"
-  (Noto Color Emoji, served as COLRv1 to Chromium/Firefox and OpenType-SVG to
-  Safari), and a theme may name any installed family instead — e.g.
-  `"Apple Color Emoji", sans-serif`. The built-in `font-sans` is the text stack
+  The same holds for emoji: `font-emoji` defaults to the system "Apple Color
+  Emoji" on Apple platforms and the bundled "Tumult Emoji" elsewhere (Noto Color
+  Emoji as COLRv1; a browser without COLRv1 skips it and falls through to its
+  system emoji font), and a theme may name any installed family instead — e.g.
+  `"Noto Color Emoji", sans-serif`. The built-in `font-sans` is the text stack
   followed by `var(--font-emoji)`; a theme that replaces `font-sans` should end
   it with `var(--font-emoji)` too, or emoji fall back to the system font.
 - **Per-room or per-space themes.** One theme per document.

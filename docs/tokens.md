@@ -57,7 +57,7 @@ everything built on it.
 | `--prim-radius-lg` | radius | `0.625rem` | Large radius. |
 | `--prim-radius-full` | radius | `9999px` | Pills / avatars. |
 | `--prim-font-sans` | typography | `Figtree, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial` | UI text font stack, without emoji or a generic family (`font-sans` appends the emoji stack, which ends in one). |
-| `--prim-font-emoji` | typography | `"Tumult Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif` | Emoji font stack: the bundled "Tumult Emoji" (Noto Color Emoji), system emoji fallbacks, then a generic family. |
+| `--prim-font-emoji` | typography | `"Apple Color Emoji", "Tumult Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif` | Emoji font stack: "Apple Color Emoji" where installed (Apple platforms), else the bundled "Tumult Emoji" (Noto Color Emoji, COLRv1), then system emoji fallbacks and a generic family. |
 | `--prim-font-mono` | typography | `ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace` | Mono stack. |
 | `--prim-text-2xs` | typography | `0.5625rem` | 9px. |
 | `--prim-text-xs` | typography | `0.75rem` | 12px. |
@@ -160,7 +160,7 @@ everything built on it.
 | `--radius-lg` | radius | `var(--prim-radius-lg)` | Semantic radius lg. |
 | `--radius-full` | radius | `var(--prim-radius-full)` | Semantic radius full. |
 | `--font-sans` | typography | `var(--prim-font-sans), var(--font-emoji)` | UI font. The built-in theme composes it as the text stack followed by `font-emoji`, so a theme that replaces it should end it with `var(--font-emoji)` to keep emoji. |
-| `--font-emoji` | typography | `var(--prim-font-emoji)` | Emoji font. Defaults to the bundled "Tumult Emoji" (Noto Color Emoji); name an installed family such as "Apple Color Emoji" to use it instead. Themes cannot load fonts, so keep a fallback after it. |
+| `--font-emoji` | typography | `var(--prim-font-emoji)` | Emoji font. Defaults to Apple Color Emoji on Apple platforms and the bundled "Tumult Emoji" (Noto Color Emoji, COLRv1) elsewhere; name an installed family to use it instead. Themes cannot load fonts, so keep a fallback after it. |
 | `--font-mono` | typography | `var(--prim-font-mono)` | Mono font. |
 | `--text-2xs` | typography | `var(--prim-text-2xs)` | 9px. |
 | `--text-xs` | typography | `var(--prim-text-xs)` | 12px. |
