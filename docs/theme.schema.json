@@ -819,6 +819,10 @@
                     "type": "string",
                     "description": "Dialog width before viewport clamp."
                 },
+                "layout-bottom-bar-height": {
+                    "type": "string",
+                    "description": "Height of the bottom band: the user bar and the composer's input row share it, so their top edges line up."
+                },
                 "layout-voice-stage-height": {
                     "type": "string",
                     "description": "Height of the video stage above the timeline. Tiles are fitted inside it, never scrolled."
@@ -889,7 +893,7 @@
                 },
                 "userbar-height": {
                     "type": "string",
-                    "description": "User bar height."
+                    "description": "User bar height (top border included)."
                 },
                 "userbar-padding-x": {
                     "type": "string",
@@ -1050,6 +1054,10 @@
                 "composer-input-border": {
                     "type": "string",
                     "description": "Composer input border."
+                },
+                "composer-row-height": {
+                    "type": "string",
+                    "description": "Minimum height of the composer's input row, top border included; matches the user bar by default."
                 },
                 "composer-attachment-width": {
                     "type": "string",
@@ -2172,6 +2180,10 @@
                         "type": "string",
                         "description": "Dialog width before viewport clamp."
                     },
+                    "layout-bottom-bar-height": {
+                        "type": "string",
+                        "description": "Height of the bottom band: the user bar and the composer's input row share it, so their top edges line up."
+                    },
                     "layout-voice-stage-height": {
                         "type": "string",
                         "description": "Height of the video stage above the timeline. Tiles are fitted inside it, never scrolled."
@@ -2242,7 +2254,7 @@
                     },
                     "userbar-height": {
                         "type": "string",
-                        "description": "User bar height."
+                        "description": "User bar height (top border included)."
                     },
                     "userbar-padding-x": {
                         "type": "string",
@@ -2403,6 +2415,10 @@
                     "composer-input-border": {
                         "type": "string",
                         "description": "Composer input border."
+                    },
+                    "composer-row-height": {
+                        "type": "string",
+                        "description": "Minimum height of the composer's input row, top border included; matches the user bar by default."
                     },
                     "composer-attachment-width": {
                         "type": "string",
@@ -3526,6 +3542,10 @@
                         "type": "string",
                         "description": "Dialog width before viewport clamp."
                     },
+                    "layout-bottom-bar-height": {
+                        "type": "string",
+                        "description": "Height of the bottom band: the user bar and the composer's input row share it, so their top edges line up."
+                    },
                     "layout-voice-stage-height": {
                         "type": "string",
                         "description": "Height of the video stage above the timeline. Tiles are fitted inside it, never scrolled."
@@ -3596,7 +3616,7 @@
                     },
                     "userbar-height": {
                         "type": "string",
-                        "description": "User bar height."
+                        "description": "User bar height (top border included)."
                     },
                     "userbar-padding-x": {
                         "type": "string",
@@ -3757,6 +3777,10 @@
                     "composer-input-border": {
                         "type": "string",
                         "description": "Composer input border."
+                    },
+                    "composer-row-height": {
+                        "type": "string",
+                        "description": "Minimum height of the composer's input row, top border included; matches the user bar by default."
                     },
                     "composer-attachment-width": {
                         "type": "string",

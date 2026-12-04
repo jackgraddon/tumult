@@ -1841,6 +1841,45 @@ describe("browser smoke test (fake client)", () => {
         );
     });
 
+    it("lines the composer up with the user bar as one bottom band", async () => {
+        // Both heights derive from --layout-bottom-bar-height; this catches a
+        // padding or border drifting one of them off by a few pixels again.
+        await page.locator("a.tumult-guild-item:not([data-pinned])").first().click();
+        await page.locator(".tumult-room-item").first().click();
+        await page.waitForSelector(".tumult-composer-row", { timeout: 10_000 });
+        const root = page.locator("html");
+        const check = async (label: string) => {
+            const bar = await page.locator(".tumult-userbar").boundingBox();
+            const composer = await page.locator(".tumult-composer").boundingBox();
+            assert.ok(bar && composer, `${label}: the user bar or the composer did not render`);
+            assert.ok(Math.abs(bar.y - composer.y) <= 1, `${label}: top edges differ (${bar.y} vs ${composer.y})`);
+            assert.ok(
+                Math.abs(bar.y + bar.height - (composer.y + composer.height)) <= 1,
+                `${label}: bottom edges differ`,
+            );
+        };
+        try {
+            for (const density of [null, "compact"]) {
+                await root.evaluate(
+                    (el, d) => (d ? el.setAttribute("data-density", d) : el.removeAttribute("data-density")),
+                    density,
+                );
+                await check(`${density ?? "cozy"}, room list open`);
+                await page.getByLabel("Toggle room list").click();
+                await page.waitForFunction(
+                    () => document.querySelector(".tumult-shell-grid")?.getAttribute("data-roomlist") === "closed",
+                );
+                await check(`${density ?? "cozy"}, room list collapsed`);
+                await page.getByLabel("Toggle room list").click();
+                await page.waitForFunction(
+                    () => document.querySelector(".tumult-shell-grid")?.getAttribute("data-roomlist") === "open",
+                );
+            }
+        } finally {
+            await root.evaluate((el) => el.removeAttribute("data-density"));
+        }
+    });
+
     it("sets a status from the user bar, and the bar shows it", async () => {
         // The fake starts with no status at all, so the bar shows its honest
         // "Set a status" hint; the dialog then writes through `setOwnPresence`

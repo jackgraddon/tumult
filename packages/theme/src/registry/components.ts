@@ -24,7 +24,7 @@ export const COMPONENT_TOKENS: TokenDef[] = [
     // User bar (the account panel at the bottom of the rail + room list)
     { name: "userbar-bg", tier: "component", kind: "color", value: v("surface-raised"), description: "User bar background." },
     { name: "userbar-border", tier: "component", kind: "color", value: v("border-default"), description: "User bar top border." },
-    { name: "userbar-height", tier: "component", kind: "size", description: "User bar height." },
+    { name: "userbar-height", tier: "component", kind: "size", value: v("layout-bottom-bar-height"), description: "User bar height (top border included)." },
     { name: "userbar-padding-x", tier: "component", kind: "spacing", value: v("space-2"), description: "User bar horizontal padding." },
     { name: "userbar-gap", tier: "component", kind: "spacing", value: v("space-2"), description: "Gap between the avatar and the status text." },
 
@@ -74,6 +74,7 @@ export const COMPONENT_TOKENS: TokenDef[] = [
     { name: "composer-bg", tier: "component", kind: "color", value: v("surface-pane"), description: "Composer background." },
     { name: "composer-input-bg", tier: "component", kind: "color", value: v("surface-inset"), description: "Composer input background." },
     { name: "composer-input-border", tier: "component", kind: "color", value: v("border-default"), description: "Composer input border." },
+    { name: "composer-row-height", tier: "component", kind: "size", value: v("layout-bottom-bar-height"), description: "Minimum height of the composer's input row, top border included; matches the user bar by default." },
     { name: "composer-attachment-width", tier: "component", kind: "size", description: "Width of one staged attachment card in the composer tray." },
     { name: "composer-attachment-thumb-height", tier: "component", kind: "size", description: "Height of a staged attachment's thumbnail / file-icon box." },
 
