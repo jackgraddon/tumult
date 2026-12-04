@@ -820,9 +820,13 @@ function onDrop(event: DragEvent): void {
     background: var(--composer-bg);
     border-top: var(--border-width) solid var(--border-default);
 }
+/* The row plus the composer's top border is exactly the user bar's height
+   (both derive from --layout-bottom-bar-height), so the two read as one
+   bottom band: same top edge, same bottom edge, same centre line. */
 .tumult-composer-row {
     display: flex;
     gap: var(--space-2);
+    min-height: calc(var(--composer-row-height) - var(--border-width));
     padding: var(--space-2) var(--space-3);
 }
 .tumult-composer-reply {

@@ -142,6 +142,7 @@ export const SEMANTIC_TOKENS: TokenDef[] = [
     { name: "layout-menu-min-width", tier: "semantic", kind: "layout", value: v("prim-layout-menu-min"), description: "Menu minimum width." },
     { name: "layout-profile-card-width", tier: "semantic", kind: "layout", value: v("prim-layout-profile-card"), description: "Member profile card width (the popover a member row opens)." },
     { name: "layout-dialog-width", tier: "semantic", kind: "layout", description: "Dialog width before viewport clamp." },
+    { name: "layout-bottom-bar-height", tier: "semantic", kind: "layout", description: "Height of the bottom band: the user bar and the composer's input row share it, so their top edges line up." },
     { name: "layout-voice-stage-height", tier: "semantic", kind: "layout", description: "Height of the video stage above the timeline. Tiles are fitted inside it, never scrolled." },
     { name: "layout-voice-strip-height", tier: "semantic", kind: "layout", description: "Height of the row of small tiles beside a spotlit participant or screen." },
     { name: "layout-settings-nav-width", tier: "semantic", kind: "layout", description: "Settings sidebar width." },
