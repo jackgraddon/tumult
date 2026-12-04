@@ -14,7 +14,7 @@
  * against this at install (see `@tumult/ui`'s `checkManifestCompatibility`),
  * so it must stay a value module: nothing in it may import the SDK.
  */
-export const CONTRACT_VERSION = "1.12.0";
+export const CONTRACT_VERSION = "1.13.0";
 
 /** Cancels a subscription created by {@link Subscribable.subscribe}. */
 export interface Subscription {
@@ -948,6 +948,8 @@ export interface ChatClient {
      * reports us online to the server on its own.
      */
     ownPresence: Subscribable<OwnPresenceView | null>;
+    /** Do Not Disturb: a device-local switch that silences desktop notifications. */
+    doNotDisturb: Subscribable<boolean>;
     /**
      * Our own rich activity, mirrored through user account data so changes
      * reach every device on this account on the next sync — unlike the public
@@ -1392,6 +1394,13 @@ export interface ChatClient {
      * Away or Offline is never touched. The UI owns detecting inactivity.
      */
     setIdle(idle: boolean): Promise<void>;
+    /**
+     * The app is closing: report offline, but only from a chosen Online and
+     * without remembering it (the next start restores Online). Best effort.
+     */
+    announceExit(): Promise<void>;
+    /** Turn Do Not Disturb on or off for this device. */
+    setDoNotDisturb(enabled: boolean): void;
     /**
      * Publish our own rich activity to the account's sync-fed channel. `null`
      * is an explicit clear (other devices stop showing it); no profile-field

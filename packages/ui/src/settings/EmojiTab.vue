@@ -100,7 +100,7 @@ async function remove(pack: GlobalImagePackView): Promise<void> {
             <PackEditor
                 v-model:uploading="uploading"
                 :client="props.client"
-                :draft="draft"
+                v-model:draft="draft"
                 :can-edit="true"
                 name-placeholder="Your emoji"
                 @error="personalError = $event"

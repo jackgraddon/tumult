@@ -246,7 +246,7 @@ function onOpenChange(next: boolean): void {
                         <PackEditor
                             v-model:uploading="uploading"
                             :client="props.client"
-                            :draft="draft"
+                            v-model:draft="draft"
                             :can-edit="canEdit"
                             :name-placeholder="props.roomName || 'Pack name'"
                             @error="error = $event"

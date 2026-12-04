@@ -33,7 +33,7 @@ import { Component, ComputedRef, InjectionKey, Ref } from 'vue';
  * against this at install (see `@tumult/ui`'s `checkManifestCompatibility`),
  * so it must stay a value module: nothing in it may import the SDK.
  */
-export declare const CONTRACT_VERSION = "1.12.0";
+export declare const CONTRACT_VERSION = "1.13.0";
 /** Cancels a subscription created by {@link Subscribable.subscribe}. */
 export interface Subscription {
 	unsubscribe(): void;
@@ -733,6 +733,8 @@ export interface ChatClient {
 	 * reports us online to the server on its own.
 	 */
 	ownPresence: Subscribable<OwnPresenceView | null>;
+	/** Do Not Disturb: a device-local switch that silences desktop notifications. */
+	doNotDisturb: Subscribable<boolean>;
 	/**
 	 * Our own rich activity, mirrored through user account data so changes
 	 * reach every device on this account on the next sync — unlike the public
@@ -1178,6 +1180,20 @@ export interface ChatClient {
 	 * bad value).
 	 */
 	setOwnPresence(presence: OwnPresenceState, statusMessage?: string): Promise<void>;
+	/**
+	 * Report that the user went idle (`true`) or came back (`false`). Idle
+	 * writes Away without remembering it as a chosen presence, only from a
+	 * chosen Online, and `false` undoes only what idle itself did — a manual
+	 * Away or Offline is never touched. The UI owns detecting inactivity.
+	 */
+	setIdle(idle: boolean): Promise<void>;
+	/**
+	 * The app is closing: report offline, but only from a chosen Online and
+	 * without remembering it (the next start restores Online). Best effort.
+	 */
+	announceExit(): Promise<void>;
+	/** Turn Do Not Disturb on or off for this device. */
+	setDoNotDisturb(enabled: boolean): void;
 	/**
 	 * Publish our own rich activity to the account's sync-fed channel. `null`
 	 * is an explicit clear (other devices stop showing it); no profile-field
@@ -1809,7 +1825,7 @@ export interface NativeActivityButton {
  */
 export interface NativeActivity {
 	/** What the app is doing — the rich-presence vocabulary. */
-	readonly type: "playing" | "listening" | "watching" | "custom";
+	readonly type: "playing" | "listening" | "watching" | "competing" | "streaming" | "custom";
 	/** The headline, e.g. "Visual Studio Code", "VLC", "Spotify". */
 	readonly name: string;
 	/** A second line of context, e.g. a file or track name. */
@@ -1826,6 +1842,11 @@ export interface NativeActivity {
 	readonly buttons?: readonly NativeActivityButton[];
 	/** A short emoji to show by the headline. */
 	readonly emoji?: string;
+	/** Group size ("2 of 4"), when the producer has a party. */
+	readonly party?: {
+		readonly size: number;
+		readonly max: number;
+	};
 }
 /**
  * The native activity feed — the in-app view of what native apps (and, later,

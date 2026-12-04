@@ -317,6 +317,10 @@ export class MatrixChatClient implements ChatClient {
         return this.ownPresenceCtl.feed;
     }
 
+    public get doNotDisturb(): Subscribable<boolean> {
+        return this.ownPresenceCtl.dnd;
+    }
+
     public get ownActivity(): Subscribable<OwnActivityView | null> {
         return this.ownActivityCtl.feed;
     }
@@ -554,7 +558,7 @@ export class MatrixChatClient implements ChatClient {
             // support check is needed for this private, sync-fed copy.
             this.ownActivityCtl.start(client);
             this._media = new MediaResolver(client);
-            this._notifications = new NotificationTracker(client);
+            this._notifications = new NotificationTracker(client, () => this.ownPresenceCtl.dnd.get());
             this._notifications.subscribe(() => this.publishNotifications());
             this.publishNotifications();
             // Key backup state can move at any time; the crypto controller
@@ -1045,6 +1049,14 @@ export class MatrixChatClient implements ChatClient {
 
     public setOwnPresence(presence: OwnPresenceState, statusMessage?: string): Promise<void> {
         return this.ownPresenceCtl.set(presence, statusMessage);
+    }
+
+    public announceExit(): Promise<void> {
+        return this.ownPresenceCtl.announceExit();
+    }
+
+    public setDoNotDisturb(enabled: boolean): void {
+        this.ownPresenceCtl.setDoNotDisturb(enabled);
     }
 
     public setIdle(idle: boolean): Promise<void> {

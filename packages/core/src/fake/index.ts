@@ -543,6 +543,7 @@ class FakeChatClient implements ChatClient {
     public readonly notifications: Subscribable<NotificationState>;
     public readonly profile: Subscribable<ProfileView | null>;
     public readonly ownPresence: Subscribable<OwnPresenceView | null>;
+    public readonly doNotDisturb: Subscribable<boolean> = new Observable<boolean>(false);
     /** The sync-fed twin of the public activity field, for this account's devices. */
     public readonly ownActivity: Subscribable<OwnActivityView | null>;
     private readonly _threads: Observable<ThreadSummary[]>;
@@ -1512,6 +1513,14 @@ class FakeChatClient implements ChatClient {
             );
             this.publishRoom(roomId);
         }
+    }
+
+    public async announceExit(): Promise<void> {
+        // No server to tell.
+    }
+
+    public setDoNotDisturb(enabled: boolean): void {
+        (this.doNotDisturb as Observable<boolean>).set(enabled);
     }
 
     public async setIdle(_idle: boolean): Promise<void> {

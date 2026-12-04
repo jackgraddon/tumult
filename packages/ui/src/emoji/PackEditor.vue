@@ -12,13 +12,12 @@ import { PACK_IMAGE_ACCEPT, imageErrors, shortcodeFromFileName } from "./packEdi
  * (pick or drop). Shared by the room pack manager and the personal pack page,
  * which own loading, saving and the dirty check.
  *
- * The draft is edited IN PLACE (the owner keeps the saved copy to compare
- * against); uploads land in the draft they were started for, so switching
- * packs mid-upload cannot drop an image into the wrong one.
+ * The draft is edited IN PLACE (see `draft` below); uploads land in the draft
+ * they were started for, so switching packs mid-upload cannot drop an image
+ * into the wrong one.
  */
 const props = defineProps<{
     client: ChatClient;
-    draft: ImagePackDraft;
     canEdit: boolean;
     namePlaceholder: string;
 }>();
@@ -28,23 +27,29 @@ const emit = defineEmits<{
     error: [message: string];
 }>();
 
+/**
+ * The pack being edited. A model rather than a prop because the editor writes
+ * into it in place: the owner keeps the saved copy to compare against.
+ */
+const draft = defineModel<ImagePackDraft>("draft", { required: true });
+
 /** Uploads in flight; the owner blocks Save while it is above zero. */
 const uploading = defineModel<number>("uploading", { default: 0 });
 
 const nameId = `tumult-pack-name-${useId()}`;
 const dragging = ref(false);
 const fileInput = ref<HTMLInputElement | null>(null);
-const errors = computed(() => imageErrors(props.draft.images));
+const errors = computed(() => imageErrors(draft.value.images));
 
 async function upload(files: Iterable<File>): Promise<void> {
     if (!props.canEdit) return;
-    const target = props.draft;
+    const target = draft.value;
     for (const file of files) {
         if (!file.type.startsWith("image/")) continue;
         uploading.value++;
         try {
             const url = await props.client.uploadImagePackImage(file);
-            if (props.draft !== target) continue;
+            if (draft.value !== target) continue;
             const taken = new Set(target.images.map((image) => image.shortcode));
             target.images.push({ shortcode: shortcodeFromFileName(file.name, taken), url, body: "", usage: [] });
         } catch (cause) {
@@ -82,18 +87,18 @@ function onDragOver(event: DragEvent): void {
 const usageId = `tumult-pack-usage-${useId()}`;
 const usageChoice = computed<"both" | "emoticon" | "sticker">({
     get: () => {
-        const usage = props.draft.usage;
+        const usage = draft.value.usage;
         if (usage.length === 1 && usage[0] === "emoticon") return "emoticon";
         if (usage.length === 1 && usage[0] === "sticker") return "sticker";
         return "both";
     },
     set: (choice) => {
-        props.draft.usage = choice === "both" ? [] : [choice];
+        draft.value.usage = choice === "both" ? [] : [choice];
     },
 });
 
 function removeImage(index: number): void {
-    props.draft.images.splice(index, 1);
+    draft.value.images.splice(index, 1);
 }
 </script>
 
@@ -104,7 +109,7 @@ function removeImage(index: number): void {
                 <label class="tumult-dialog-label" :for="nameId">Pack name</label>
                 <input
                     :id="nameId"
-                    v-model="props.draft.displayName"
+                    v-model="draft.displayName"
                     class="tumult-dialog-input"
                     type="text"
                     :placeholder="props.namePlaceholder"
@@ -129,9 +134,9 @@ function removeImage(index: number): void {
             @dragleave="dragging = false"
             @drop="onDrop"
         >
-            <ul v-if="props.draft.images.length > 0" class="tumult-packs-grid" aria-label="Images">
+            <ul v-if="draft.images.length > 0" class="tumult-packs-grid" aria-label="Images">
                 <li
-                    v-for="(image, index) in props.draft.images"
+                    v-for="(image, index) in draft.images"
                     :key="image.url"
                     class="tumult-packs-tile"
                     :data-invalid="errors.has(index) ? 'true' : undefined"
