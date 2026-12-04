@@ -12,11 +12,12 @@ import { matrixEventLink } from "../links.ts";
  * the template.
  */
 
-/** Fixed palette; the OS picker covers the long tail. */
-export const QUICK_REACTIONS = ["👍", "❤️", "😂", "🎉", "😮", "😢", "👀", "🚀"] as const;
-
-/** How many palette entries the inline row offers before the submenu. */
-const INLINE_REACTIONS = 4;
+/**
+ * How many one-click reactions the top row offers. Which emoji they are is the
+ * user's setting (`emoji/preferences.ts`), handed in through the options — the
+ * menu never reads storage, so it stays pure.
+ */
+export const QUICK_REACTION_SLOTS = 4;
 
 /** What an item does. `TimelineRow` owns the handlers behind each one. */
 export type MessageMenuAction =
@@ -31,7 +32,6 @@ export type MessageMenuAction =
 
 export type MessageMenuEntry =
     | { kind: "separator"; id: string }
-    | { kind: "submenu"; id: "add-reaction"; label: string; emojis: readonly string[] }
     | { kind: "item"; id: MessageMenuAction; label: string; danger: boolean };
 
 export interface MessageMenuOptions {
@@ -45,6 +45,8 @@ export interface MessageMenuOptions {
     threadReplyCount: number;
     /** A reaction handler is wired; absent disables reacting (fake-safe). */
     canReact: boolean;
+    /** The user's quick-reaction bar; only the first {@link QUICK_REACTION_SLOTS} show. */
+    quickReactions: readonly string[];
     /** The row's own reply gate: handler + real, decrypted server id. */
     canReply: boolean;
     /** The row's own edit gate: handler + our own live, decrypted message. */
@@ -60,8 +62,11 @@ export interface MessageMenuOptions {
 export interface MessageMenu {
     /** Emoji offered inline at the top; empty when we cannot react. */
     quickReactions: readonly string[];
-    /** Full palette for the "Add reaction" submenu. */
-    reactions: readonly string[];
+    /**
+     * The row ends with a button that opens the full emoji picker — the same
+     * one the hover bar and the composer use. True exactly when we can react.
+     */
+    reactionPicker: boolean;
     /** Items in render order, separators included. */
     entries: readonly MessageMenuEntry[];
     /** Canonical `matrix.to` link, or null when there is no server id to link. */
@@ -91,6 +96,11 @@ function deletable(message: MessageView, options: MessageMenuOptions): boolean {
     return power.myPowerLevel >= power.redact && senderLevel < power.myPowerLevel;
 }
 
+/** A repeated emoji would be two items with one key: keep the first. */
+function unique(emojis: readonly string[]): string[] {
+    return [...new Set(emojis)];
+}
+
 export function buildMessageMenu(message: MessageView, options: MessageMenuOptions): MessageMenu {
     const decrypted = message.decryption === "ok";
     // A tombstone has no payload left: nothing to copy, edit or inspect.
@@ -98,7 +108,7 @@ export function buildMessageMenu(message: MessageView, options: MessageMenuOptio
     // Only a message the server has accepted has an id worth linking.
     const serverId = message.status === "sent";
 
-    const reactions = options.canReact && decrypted ? QUICK_REACTIONS : [];
+    const canReact = options.canReact && decrypted;
     const matrixLink = serverId && readable ? matrixEventLink(options.roomId, message.id) : null;
 
     const conversation: MessageMenuEntry[] = [];
@@ -128,19 +138,9 @@ export function buildMessageMenu(message: MessageView, options: MessageMenuOptio
         entries.push(...group);
     }
 
-    // The reaction submenu belongs with the inline row at the very top.
-    if (reactions.length > 0) {
-        entries.unshift({
-            kind: "submenu",
-            id: "add-reaction",
-            label: "Add reaction",
-            emojis: reactions,
-        });
-    }
-
     return {
-        quickReactions: reactions.slice(0, INLINE_REACTIONS),
-        reactions,
+        quickReactions: canReact ? unique(options.quickReactions).slice(0, QUICK_REACTION_SLOTS) : [],
+        reactionPicker: canReact,
         entries,
         matrixLink,
     };

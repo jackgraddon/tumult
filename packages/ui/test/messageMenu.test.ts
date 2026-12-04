@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import type { MessageView, RoomPowerLevelsView } from "@tumult/core";
 
 import {
-    QUICK_REACTIONS,
+    QUICK_REACTION_SLOTS,
     buildMessageMenu,
     type MessageMenu,
     type MessageMenuOptions,
@@ -71,6 +71,7 @@ const FULL: MessageMenuOptions = {
     power: powerLevels(),
     threadReplyCount: 0,
     canReact: true,
+    quickReactions: ["👍", "❤️", "😂", "🎉"],
     canReply: true,
     canEdit: true,
     canDeleteOwn: true,
@@ -98,7 +99,6 @@ describe("buildMessageMenu", () => {
         const menu = buildMessageMenu(message({ senderId: SELF }), FULL);
 
         assert.deepEqual(shape(menu), [
-            "add-reaction",
             "reply",
             "edit",
             "thread",
@@ -110,8 +110,8 @@ describe("buildMessageMenu", () => {
             "|",
             "delete",
         ]);
-        assert.deepEqual(menu.quickReactions, QUICK_REACTIONS.slice(0, 4));
-        assert.deepEqual(menu.reactions, QUICK_REACTIONS);
+        assert.deepEqual(menu.quickReactions, ["👍", "❤️", "😂", "🎉"]);
+        assert.equal(menu.reactionPicker, true);
     });
 
     it("links to the canonical matrix.to event URL", () => {
@@ -147,7 +147,6 @@ describe("buildMessageMenu", () => {
             power: powerLevels({ [ALICE]: 50 }),
         });
         assert.deepEqual(shape(menu), [
-            "add-reaction",
             "reply",
             "thread",
             "|",
@@ -236,7 +235,7 @@ describe("buildMessageMenu", () => {
 
         assert.deepEqual(shape(menu), ["delete"]);
         assert.deepEqual(menu.quickReactions, []);
-        assert.deepEqual(menu.reactions, []);
+        assert.equal(menu.reactionPicker, false);
         assert.equal(menu.matrixLink, null);
     });
 
@@ -254,21 +253,38 @@ describe("buildMessageMenu", () => {
             { ...FULL, canEdit: false, canDeleteOwn: false, power: powerLevels({ [ALICE]: 0 }) },
         );
 
-        assert.deepEqual(shape(menu), ["add-reaction", "reply", "thread"]);
+        assert.deepEqual(shape(menu), ["reply", "thread"]);
+        assert.equal(menu.reactionPicker, true);
         assert.equal(menu.matrixLink, null);
     });
 
     it("drops the reaction affordances when the client cannot react", () => {
         const menu = buildMessageMenu(message(), { ...FULL, canReact: false });
         assert.deepEqual(menu.quickReactions, []);
-        assert.deepEqual(menu.reactions, []);
-        assert.ok(!ids(menu).includes("add-reaction"));
+        assert.equal(menu.reactionPicker, false);
     });
 
-    it("still offers the reaction submenu on a message it cannot decrypt", () => {
+    it("offers no reactions on a message it cannot decrypt", () => {
         const menu = buildMessageMenu(message({ decryption: "failed" }), FULL);
-        assert.deepEqual(menu.reactions, []);
-        assert.ok(!ids(menu).includes("add-reaction"));
+        assert.deepEqual(menu.quickReactions, []);
+        assert.equal(menu.reactionPicker, false);
+    });
+
+    it("never offers a reaction submenu: the row's picker button replaces it", () => {
+        const menu = buildMessageMenu(message({ senderId: SELF }), FULL);
+        assert.ok(menu.entries.every((entry) => entry.kind === "item" || entry.kind === "separator"));
+    });
+
+    it("shows the user's quick reactions, capped and deduplicated", () => {
+        const custom = buildMessageMenu(message(), { ...FULL, quickReactions: ["🔥", "👀", "🚀", "✅"] });
+        assert.deepEqual(custom.quickReactions, ["🔥", "👀", "🚀", "✅"]);
+
+        const long = buildMessageMenu(message(), {
+            ...FULL,
+            quickReactions: ["🔥", "🔥", "👀", "🚀", "✅", "🎉"],
+        });
+        assert.equal(long.quickReactions.length, QUICK_REACTION_SLOTS);
+        assert.deepEqual(long.quickReactions, ["🔥", "👀", "🚀", "✅"]);
     });
 
     it("offers nothing but copy and inspect when no handlers are wired (thread panel)", () => {
@@ -291,7 +307,6 @@ describe("buildMessageMenu", () => {
             FULL,
         );
         assert.deepEqual(shape(menu), [
-            "add-reaction",
             "reply",
             "edit",
             "thread",
@@ -311,7 +326,6 @@ describe("buildMessageMenu", () => {
         });
 
         assert.deepEqual(shape(menu), [
-            "add-reaction",
             "reply",
             "edit",
             "thread",

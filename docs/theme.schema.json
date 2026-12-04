@@ -721,7 +721,7 @@
                 },
                 "verified-badge-size": {
                     "type": "string",
-                    "description": "Verified-identity shield (replaces the presence dot)."
+                    "description": "Verified-identity shield (replaces the presence dot). Its slot is always the dot's width, so rows line up with or without it."
                 },
                 "border-width": {
                     "type": "string",
@@ -2038,7 +2038,7 @@
                     },
                     "verified-badge-size": {
                         "type": "string",
-                        "description": "Verified-identity shield (replaces the presence dot)."
+                        "description": "Verified-identity shield (replaces the presence dot). Its slot is always the dot's width, so rows line up with or without it."
                     },
                     "border-width": {
                         "type": "string",
@@ -3356,7 +3356,7 @@
                     },
                     "verified-badge-size": {
                         "type": "string",
-                        "description": "Verified-identity shield (replaces the presence dot)."
+                        "description": "Verified-identity shield (replaces the presence dot). Its slot is always the dot's width, so rows line up with or without it."
                     },
                     "border-width": {
                         "type": "string",

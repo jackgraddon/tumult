@@ -238,12 +238,16 @@ function run(action: MemberMenuAction): void {
 .tumult-member-dot[data-dnd] {
     background: var(--danger);
 }
-/* Same slot as the dot, sized by its own token; colour follows presence. */
+/*
+ * Same slot as the dot: the box is ALWAYS the dot's size, so a verified row's
+ * avatar, name and subtitle line up with an unverified one. The glyph inside is
+ * sized by its own token (the dot's size by default); colour follows presence.
+ */
 .tumult-member-shield {
     display: inline-flex;
     flex-shrink: 0;
-    width: var(--member-shield-size);
-    height: var(--member-shield-size);
+    width: var(--member-dot-size);
+    height: var(--member-dot-size);
     align-items: center;
     justify-content: center;
     color: var(--text-muted);

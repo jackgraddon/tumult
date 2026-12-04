@@ -176,7 +176,7 @@
     "timeline-gutter-width": "var(--prim-size-md)",
     "badge-min-size": "var(--prim-size-xs)",
     "presence-dot-size": "var(--prim-size-2xs)",
-    "verified-badge-size": "var(--prim-size-xs)",
+    "verified-badge-size": "var(--presence-dot-size)",
     "border-width": "var(--prim-border-width)",
     "border-width-medium": "var(--prim-border-width-medium)",
     "border-width-strong": "var(--prim-border-width-strong)",

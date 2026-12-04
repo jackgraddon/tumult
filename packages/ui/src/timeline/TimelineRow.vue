@@ -9,9 +9,6 @@ import {
     ContextMenuPortal,
     ContextMenuRoot,
     ContextMenuSeparator,
-    ContextMenuSub,
-    ContextMenuSubContent,
-    ContextMenuSubTrigger,
     ContextMenuTrigger,
     DialogContent,
     DialogDescription,
@@ -39,6 +36,7 @@ import UnknownEvent from "./renderers/UnknownEvent.vue";
 import RelatedEvents from "./RelatedEvents.vue";
 import EmoteImage from "../emoji/EmoteImage.vue";
 import ReactionPicker from "../emoji/ReactionPicker.vue";
+import { quickReactions, refreshQuickReactions } from "../emoji/quickReactions.ts";
 
 const props = defineProps<{
     message: MessageView;
@@ -155,6 +153,7 @@ const hasActions = computed(
  * The context menu, as data: "who may do what" lives in `messageMenu.ts`, so
  * this row only maps an item's id back to the handler it was given.
  */
+const quickBar = quickReactions();
 const menu = computed(() =>
     buildMessageMenu(props.message, {
         roomId: props.roomId,
@@ -162,6 +161,7 @@ const menu = computed(() =>
         power: props.power,
         threadReplyCount: props.threadReplyCount ?? 0,
         canReact: props.onToggleReaction !== undefined && props.message.decryption === "ok",
+        quickReactions: quickBar.value,
         canReply: replyable.value,
         canEdit: editable.value,
         canDeleteOwn: redactable.value,
@@ -175,7 +175,7 @@ const menu = computed(() =>
  * `preventDefault` — so the native menu opens instead of an empty popup.
  */
 const hasMenu = computed(
-    () => menu.value.entries.length > 0 || menu.value.quickReactions.length > 0,
+    () => menu.value.entries.length > 0 || menu.value.reactionPicker,
 );
 
 const sourceOpen = ref(false);
@@ -183,6 +183,25 @@ const sourceOpen = ref(false);
 const reactionOpen = ref(false);
 /** The "+" chip after the reactions opens the same picker. */
 const chipPickerOpen = ref(false);
+/**
+ * The menu row's last button opens the hover bar's picker. It waits for the
+ * menu to finish closing (`close-auto-focus`): opened during `select`, the
+ * menu's focus restore would land outside the new popover and dismiss it.
+ */
+let pickerAfterMenu = false;
+function onMenuOpen(open: boolean): void {
+    // The bar follows the recents, which change with every pick: re-read now.
+    if (open) refreshQuickReactions();
+}
+function openPickerFromMenu(): void {
+    pickerAfterMenu = true;
+}
+function onMenuCloseAutoFocus(event: Event): void {
+    if (!pickerAfterMenu) return;
+    pickerAfterMenu = false;
+    event.preventDefault();
+    reactionOpen.value = true;
+}
 const deleteOpen = ref(false);
 const deleting = ref(false);
 const deleteError = ref("");
@@ -272,7 +291,7 @@ function cancelEdit(): void {
         The registered renderer never sees pending/failed payloads, so no
         future game renderer can get the E2EE placeholder states wrong.
     -->
-    <ContextMenuRoot>
+    <ContextMenuRoot @update:open="onMenuOpen">
         <ContextMenuTrigger as-child :disabled="!hasMenu">
             <div
                 class="tumult-row"
@@ -464,9 +483,9 @@ function cancelEdit(): void {
             clipped by the scroller and measured as part of a virtual item.
         -->
         <ContextMenuPortal v-if="hasMenu">
-            <ContextMenuContent class="tumult-menu tumult-message-menu">
+            <ContextMenuContent class="tumult-menu tumult-message-menu" @close-auto-focus="onMenuCloseAutoFocus">
                 <ContextMenuGroup
-                    v-if="menu.quickReactions.length > 0"
+                    v-if="menu.reactionPicker"
                     class="tumult-quick-reactions"
                     aria-label="Quick reactions"
                 >
@@ -479,34 +498,22 @@ function cancelEdit(): void {
                     >
                         {{ emoji }}
                     </ContextMenuItem>
+                    <ContextMenuItem
+                        class="tumult-reaction-pick tumult-reaction-pick-more"
+                        text-value="more reactions"
+                        aria-label="More reactions"
+                        title="More reactions"
+                        @select="openPickerFromMenu"
+                    >
+                        <Icon name="emoticon-plus-outline" />
+                    </ContextMenuItem>
                 </ContextMenuGroup>
-                <!-- One flat list: separators and the submenu are just entries. -->
+                <!-- One flat list: separators are just entries. -->
                 <template v-for="entry in menu.entries" :key="entry.id">
                     <ContextMenuSeparator
                         v-if="entry.kind === 'separator'"
                         class="tumult-menu-separator"
                     />
-                    <ContextMenuSub v-else-if="entry.kind === 'submenu'">
-                        <ContextMenuSubTrigger class="tumult-menu-item tumult-menu-sub-trigger">
-                            {{ entry.label }}
-                            <Icon class="tumult-menu-chevron" name="chevron-right" />
-                        </ContextMenuSubTrigger>
-                        <ContextMenuPortal>
-                            <ContextMenuSubContent class="tumult-menu">
-                                <ContextMenuGroup class="tumult-reaction-grid">
-                                    <ContextMenuItem
-                                        v-for="emoji in entry.emojis"
-                                        :key="emoji"
-                                        class="tumult-reaction-pick"
-                                        :text-value="`react ${emoji}`"
-                                        @select="toggle(emoji)"
-                                    >
-                                        {{ emoji }}
-                                    </ContextMenuItem>
-                                </ContextMenuGroup>
-                            </ContextMenuSubContent>
-                        </ContextMenuPortal>
-                    </ContextMenuSub>
                     <ContextMenuItem
                         v-else
                         class="tumult-menu-item"
@@ -846,13 +853,19 @@ function cancelEdit(): void {
 */
 .tumult-quick-reactions {
     display: flex;
+    align-items: center;
     gap: var(--space-1);
     padding: 0 var(--space-1) var(--space-1);
 }
-.tumult-reaction-grid {
-    display: grid;
-    grid-template-columns: repeat(4, auto);
-    gap: var(--space-1);
+/* The picker button closes the row, drawn like the emoji beside it. */
+.tumult-reaction-pick-more {
+    display: inline-flex;
+    margin-inline-start: auto;
+    color: var(--text-muted);
+}
+.tumult-reaction-pick-more:hover,
+.tumult-reaction-pick-more[data-highlighted] {
+    color: var(--text-primary);
 }
 /* View source: viewport-relative cap, like the settings dialog's own. */
 .tumult-source-json {

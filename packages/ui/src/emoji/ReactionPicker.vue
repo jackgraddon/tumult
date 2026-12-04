@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { ImagePackView } from "@tumult/core";
 
-import { QUICK_REACTIONS } from "../timeline/messageMenu.ts";
 import EmojiPicker from "./EmojiPicker.vue";
+import { quickReactions, refreshQuickReactions } from "./quickReactions.ts";
 import type { EmojiSuggestion } from "./shortcode.ts";
 
 /**
@@ -13,6 +13,9 @@ import type { EmojiSuggestion } from "./shortcode.ts";
  * last in the DOM (bottom) for a popover above its trigger, moved first by
  * CSS when the popover lands below. Reka writes the side it actually used,
  * after collision flipping, as `data-side`, so a flipped popover follows too.
+ *
+ * The quick row is the user's quick-reaction bar (Settings → Emoji), the same
+ * four the message context menu offers; re-read each time the popover mounts.
  *
  * A custom emote reacts with its `mxc://` URI as the key and its shortcode as
  * the label (MSC4027) — what Element, Cinny and Beeper send and render.
@@ -26,6 +29,9 @@ const emit = defineEmits<{
     pick: [key: string, shortcode: string | undefined];
 }>();
 
+const quick = quickReactions();
+refreshQuickReactions();
+
 function onPick(suggestion: EmojiSuggestion): void {
     if (suggestion.kind === "custom") emit("pick", suggestion.url, suggestion.shortcode);
     else emit("pick", suggestion.unicode, undefined);
@@ -37,7 +43,7 @@ function onPick(suggestion: EmojiSuggestion): void {
         <EmojiPicker :packs="props.packs" mode="reaction" @pick="onPick" />
         <div class="tumult-reaction-quick" role="group" aria-label="Quick reactions">
             <button
-                v-for="emoji in QUICK_REACTIONS"
+                v-for="emoji in quick"
                 :key="emoji"
                 type="button"
                 class="tumult-reaction-quick-pick"
