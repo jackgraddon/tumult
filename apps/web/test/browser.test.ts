@@ -1116,7 +1116,7 @@ describe("browser smoke test (fake client)", () => {
         const tabNames = await page.locator(".tumult-settings-tab").allTextContents();
         assert.deepEqual(
             tabNames.map((name) => name.trim()),
-            ["My Account", "Activity", "Security", "Appearance", "Emoji", "Voice", "Themes", "Installed", "Plugin demo"],
+            ["My Account", "Activity", "Security", "Appearance", "Emoji", "Voice", "Notifications", "Themes", "Installed", "Plugin demo"],
             "the sidebar is not the shell's pages plus the plugin's",
         );
         // A plugin page that names no section lands under the Plugins heading.

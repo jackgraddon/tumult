@@ -544,6 +544,7 @@ class FakeChatClient implements ChatClient {
     public readonly profile: Subscribable<ProfileView | null>;
     public readonly ownPresence: Subscribable<OwnPresenceView | null>;
     public readonly doNotDisturb: Subscribable<boolean> = new Observable<boolean>(false);
+    public readonly doNotDisturbSync: Subscribable<boolean> = new Observable<boolean>(true);
     /** The sync-fed twin of the public activity field, for this account's devices. */
     public readonly ownActivity: Subscribable<OwnActivityView | null>;
     private readonly _threads: Observable<ThreadSummary[]>;
@@ -1517,6 +1518,10 @@ class FakeChatClient implements ChatClient {
 
     public async announceExit(): Promise<void> {
         // No server to tell.
+    }
+
+    public setDoNotDisturbSync(enabled: boolean): void {
+        (this.doNotDisturbSync as Observable<boolean>).set(enabled);
     }
 
     public setDoNotDisturb(enabled: boolean): void {

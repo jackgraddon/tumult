@@ -602,8 +602,20 @@ homeserver. A trap listed here has shipped broken at least once.
   of no input) and `announceExit` (desktop quit) write `unavailable`/`offline`
   WITHOUT touching `tumult.presence.desired`, only from a chosen Online, and
   idle only undoes what idle did. "Invisible" is the old persistent Offline,
-  relabelled. Do Not Disturb is device-local (`tumult.presence.dnd`, silences
-  `NotificationTracker`); it is NOT advertised to other users.
+  relabelled. Do Not Disturb silences `NotificationTracker` and is
+  advertised: by default (`tumult.presence.dnd.sync`, device-local, absent =
+  on) it lives in private account data `app.tumult.presence.dnd`
+  (`{ v: 1, enabled, updatedAt, deviceId }`, newest `updatedAt` wins, an older
+  event is ignored) and every device follows it live; with sync off the device
+  keeps its own `tumult.presence.dnd` switch, which is always kept so un-syncing
+  restores it. Either way the effective value is written to the public profile
+  field `app.tumult.presence_mode` (`"dnd"` or absent; `PRESENCE_MODE_FIELD_KEY`,
+  read live with the activity TTL, not polled) only when it differs from this
+  device's last write (`tumult.presence.dnd.advertised`). Matrix presence has no
+  DND, so other clients just see Online; Tumult draws a red dot and
+  `presenceLabel(member, true)` says "Do not disturb" only over online/away.
+  The toggle lives on the Notifications settings page. Not verified against a
+  real homeserver.
 - **Poller:** at most 8 requests in flight, a 429 pauses polling for the
   server's `retry_after_ms`, three straight failures publish `unknown`, polling
   pauses while the document is hidden, and a polled answer older than 10 min

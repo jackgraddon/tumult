@@ -1,4 +1,4 @@
-import { ACTIVITY_FIELD_KEY, type ProfileView, type Subscribable } from "../contract.ts";
+import { ACTIVITY_FIELD_KEY, PRESENCE_MODE_FIELD_KEY, type ProfileView, type Subscribable } from "../contract.ts";
 import type { ClientContext } from "../client-context.ts";
 import { Observable } from "../observable.ts";
 import { fallbackName, readProfile, writeProfile } from "./profile.ts";
@@ -35,7 +35,7 @@ export class ProfileController {
         this.ctx = ctx;
         this.fields = new ProfileFieldStore((userId, key) => this.readField(userId, key), {
             ttlMs: FIELD_TTL_MS,
-            ttlFor: (key) => (key === ACTIVITY_FIELD_KEY ? ACTIVITY_FIELD_TTL_MS : FIELD_TTL_MS),
+            ttlFor: (key) => (key === ACTIVITY_FIELD_KEY || key === PRESENCE_MODE_FIELD_KEY ? ACTIVITY_FIELD_TTL_MS : FIELD_TTL_MS),
             pollIntervalFor: (key) => (key === ACTIVITY_FIELD_KEY ? ACTIVITY_FIELD_TTL_MS : null),
         });
     }
@@ -124,7 +124,7 @@ export class ProfileController {
             // extension that cache never refreshes — another device's change
             // would be pinned at the first value forever. The full-profile
             // endpoint explicitly bypasses that cache (SDK doc comment).
-            if (key === ACTIVITY_FIELD_KEY) {
+            if (key === ACTIVITY_FIELD_KEY || key === PRESENCE_MODE_FIELD_KEY) {
                 const profile = await client.getExtendedProfile(userId);
                 return profile[key] ?? null;
             }

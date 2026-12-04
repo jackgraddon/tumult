@@ -19,6 +19,7 @@ import { copyOrLog } from "../clipboard.ts";
 import { buildMemberMenu, type MemberMenuAction } from "./memberMenu.ts";
 import { useMemberDecorations } from "./decorations.ts";
 import { useActivity } from "./activity.ts";
+import { useDoNotDisturb } from "./doNotDisturb.ts";
 import { presenceLabel } from "./presenceLabel.ts";
 import Avatar from "../primitives/Avatar.vue";
 import ProfileCard from "./ProfileCard.vue";
@@ -42,12 +43,13 @@ const memberDecorations = computed(() => decorations.resolve(props.member));
 
 /** A plugin-rendered activity subtitle, or null (then the row stays one line). */
 const activity = useActivity(() => props.member.userId);
+const doNotDisturb = useDoNotDisturb(props.client, () => props.member.userId);
 
 // The dot is decorative (aria-hidden); presence still needs to reach a
 // pointer user, so the truth lives in the tooltip. "unknown" is honest —
 // presence only becomes real once the server has sent it this session.
 function presenceTitle(): string {
-    return presenceLabel(props.member);
+    return presenceLabel(props.member, doNotDisturb.value);
 }
 
 // A verified identity swaps the dot for a shield in the same presence colour,
@@ -106,6 +108,7 @@ function run(action: MemberMenuAction): void {
                                 v-else
                                 class="tumult-member-dot"
                                 :data-presence="member.presence"
+                                :data-dnd="doNotDisturb && member.presence !== 'offline' && member.presence !== 'unknown' ? '' : null"
                                 :title="statusTitle()"
                                 aria-hidden="true"
                             />
@@ -231,6 +234,9 @@ function run(action: MemberMenuAction): void {
 }
 .tumult-member-dot[data-presence="unknown"] {
     border: var(--border-width-medium) solid var(--text-muted);
+}
+.tumult-member-dot[data-dnd] {
+    background: var(--danger);
 }
 /* Same slot as the dot, sized by its own token; colour follows presence. */
 .tumult-member-shield {

@@ -4,6 +4,7 @@ import type { ChatClient, MemberView } from "@tumult/core/contract";
 
 import { useProfileSections } from "./profileSections.ts";
 import { useActivity } from "./activity.ts";
+import { useDoNotDisturb } from "./doNotDisturb.ts";
 import { presenceLabel } from "./presenceLabel.ts";
 import Avatar from "../primitives/Avatar.vue";
 
@@ -18,7 +19,8 @@ const resolved = computed(() => sections.resolve(props.member));
 // One more activity subscription, but only while this card is open. The card is
 // the one surface with room for artwork and progress; member rows stay one line.
 const resolvedActivity = useActivity(() => props.member.userId);
-const label = computed(() => presenceLabel(props.member));
+const doNotDisturb = useDoNotDisturb(props.client, () => props.member.userId);
+const label = computed(() => presenceLabel(props.member, doNotDisturb.value));
 const statusMessage = computed(() => props.member.statusMessage);
 </script>
 
