@@ -216,3 +216,42 @@ describe("OwnPresenceController idle", () => {
         assert.deepEqual(matrix.writes, []);
     });
 });
+
+describe("OwnPresenceController exit and Do Not Disturb", () => {
+    it("announceExit writes offline from a chosen Online without remembering it", async () => {
+        const matrix = stubMatrix({ current: { presence: "online", status_msg: "hi" } });
+        const ctx = context(() => matrix);
+        const ctl = new OwnPresenceController(ctx);
+        await ctl.announce();
+        await ctl.announceExit();
+        assert.deepEqual(matrix.writes.at(-1), { presence: "offline", status_msg: "hi" });
+        assert.equal(ctx.data.get(PRESENCE_KEY), undefined);
+    });
+
+    it("announceExit leaves a chosen Away alone", async () => {
+        const matrix = stubMatrix({ current: { presence: "unavailable" } });
+        const ctl = new OwnPresenceController(context(() => matrix, { [PRESENCE_KEY]: JSON.stringify("unavailable") }));
+        await ctl.announce();
+        await ctl.announceExit();
+        assert.deepEqual(matrix.writes, []);
+    });
+
+    it("start restores Online over an exit-offline left behind", async () => {
+        const matrix = stubMatrix({ current: { presence: "offline" } });
+        const ctl = new OwnPresenceController(context(() => matrix));
+        ctl.start(matrix);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        ctl.stop();
+        assert.deepEqual(matrix.writes, [{ presence: "online" }]);
+    });
+
+    it("Do Not Disturb persists, publishes, and is forgotten on logout", () => {
+        const ctx = context(() => null);
+        const ctl = new OwnPresenceController(ctx);
+        ctl.setDoNotDisturb(true);
+        assert.equal(ctl.dnd.get(), true);
+        assert.equal(new OwnPresenceController(ctx).dnd.get(), true, "survives a reload");
+        ctl.forget();
+        assert.equal(ctl.dnd.get(), false);
+    });
+});

@@ -43,6 +43,11 @@ export const DESKTOP_REDIRECT_URI = "http://127.0.0.1/auth/callback";
  */
 export const NATIVE_ACTIVITY_IPC = "tumult-native-activity";
 
+/** Main -> renderer: the app is about to quit; flush, then ack on the other channel. */
+export const NATIVE_QUIT_IPC = "tumult-native-quit";
+/** Renderer -> main: the quit flush finished. */
+export const NATIVE_QUIT_ACK_IPC = "tumult-native-quit-ack";
+
 /**
  * The IPC channels for the updater bridge. The main process owns the updater;
  * the preload only forwards a snapshot, a change event and three commands.

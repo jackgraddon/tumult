@@ -18,6 +18,7 @@ const emit = defineEmits<{
 }>();
 
 const ownPresence = useSubscribable(props.client.ownPresence);
+const doNotDisturb = useSubscribable(props.client.doNotDisturb);
 
 const activity = inject(ActivityControllerKey, null);
 const clearAfter = ref<ClearAfter>("never");
@@ -87,7 +88,8 @@ function submit(): void {
             </label>
             <label class="tumult-dialog-radio">
                 <input v-model="presence" type="radio" name="tumult-status-presence" value="offline" />
-                Offline
+                Invisible
+                <span class="tumult-dialog-hint">Others see you as offline while you use the app.</span>
             </label>
         </fieldset>
         <div class="tumult-dialog-field">
@@ -102,6 +104,15 @@ function submit(): void {
             />
             <p class="tumult-dialog-hint">Leave empty to clear your status.</p>
         </div>
+        <label class="tumult-dialog-radio">
+            <input
+                type="checkbox"
+                :checked="doNotDisturb"
+                @change="props.client.setDoNotDisturb(($event.target as HTMLInputElement).checked)"
+            />
+            Do Not Disturb
+            <span class="tumult-dialog-hint">Silences desktop notifications on this device.</span>
+        </label>
         <div class="tumult-dialog-field">
             <label class="tumult-dialog-label" for="tumult-status-clear-after">Clear after</label>
             <select id="tumult-status-clear-after" v-model="clearAfter" class="tumult-dialog-input">

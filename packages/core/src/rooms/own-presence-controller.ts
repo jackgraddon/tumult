@@ -15,6 +15,9 @@ import { readOwnPresence } from "./own-presence.ts";
  */
 export const PRESENCE_KEY = "tumult.presence.desired";
 
+/** Do Not Disturb: a device-local switch that silences notifications. */
+export const DND_KEY = "tumult.presence.dnd";
+
 /**
  * How often our own presence is re-read and, if the server drifted (idle
  * timeout, another client), re-asserted. Also how fast a status set on
@@ -46,6 +49,8 @@ export class OwnPresenceController {
     private heartbeat: ReturnType<typeof setInterval> | null = null;
     /** Coalesces `m.presence` bursts for our own user into one read. */
     private readonly refreshTask: ThrottledTask;
+    /** Do Not Disturb (this device only). Read by the notification tracker. */
+    public readonly dnd: Observable<boolean>;
     /** Serializes announce/set so a heartbeat cannot interleave with a save. */
     private queue: Promise<void> = Promise.resolve();
     /** Consecutive failed heartbeats; presence is treated as off past the cap. */
@@ -56,6 +61,7 @@ export class OwnPresenceController {
     // No parameter properties: Node's type-stripping only supports erasable syntax.
     public constructor(ctx: ClientContext) {
         this.ctx = ctx;
+        this.dnd = new Observable<boolean>(ctx.storage.getItem<boolean>(DND_KEY) === true);
         this.refreshTask = new ThrottledTask(() => {
             void this.refresh();
         }, OWN_PRESENCE_REFRESH_MS);
@@ -87,9 +93,41 @@ export class OwnPresenceController {
         this.heartbeat = null;
     }
 
+    public setDoNotDisturb(enabled: boolean): void {
+        this.ctx.storage.setItem(DND_KEY, enabled);
+        this.dnd.set(enabled);
+    }
+
+    /**
+     * The app is closing. Tell the server we left (sliding sync never
+     * reports it), but only from a chosen Online and without remembering it:
+     * the next start restores Online. A chosen Away/Offline is never changed.
+     */
+    public announceExit(): Promise<void> {
+        return this.enqueue(async () => {
+            const client = this.ctx.matrix();
+            if (!client) return;
+            const desired = this.ctx.storage.getItem<OwnPresenceState>(PRESENCE_KEY) ?? "online";
+            const current = this.feed.get();
+            if (desired !== "online" || !current || current.presence === "offline") return;
+            this.idleActive = false;
+            try {
+                await client.setPresence(
+                    current.statusMessage === null
+                        ? { presence: "offline" }
+                        : { presence: "offline", status_msg: current.statusMessage },
+                );
+            } catch (error) {
+                console.error("[tumult] exit presence failed", error);
+            }
+        });
+    }
+
     /** Forget the user's chosen presence (account-scoped; logout). */
     public forget(): void {
         this.ctx.storage.removeItem(PRESENCE_KEY);
+        this.ctx.storage.removeItem(DND_KEY);
+        this.dnd.set(false);
     }
 
     private enqueue<T>(task: () => Promise<T>): Promise<T> {

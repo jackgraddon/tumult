@@ -37,6 +37,11 @@ export interface NativeActivityBridge {
     readonly onActivity: (
         callback: (activity: NativeActivity | null) => void,
     ) => () => void;
+    /**
+     * Run `callback` when the app is about to quit; the quit waits briefly for
+     * the returned promise. Absent on older desktop builds.
+     */
+    readonly onQuit?: (callback: () => void | Promise<void>) => () => void;
 }
 
 /** Declare the bridge on the global `window` so the shell can read it. */

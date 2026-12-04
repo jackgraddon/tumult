@@ -577,6 +577,45 @@ homeserver. A trap listed here has shipped broken at least once.
   `__tumult.client.debugUnread(true)` forces a recompute — if the numbers flip,
   the cache was stale; if they stay wrong, the recompute itself is wrong.
 
+### Own presence & status — hardening (verified in tests, not yet against matrix.jackg.cc)
+
+- **A native activity is ephemeral.** The controller stamps it `live: true` +
+  `expiresAt` (3 min, refreshed every 60 s) in `ActivityDocument`. A `live` or
+  expired document is never adopted as the manual draft or the restore point
+  (that adoption is what left an RPC status up after a relaunch until Clear).
+  A stale `live` document written by THIS device (account data carries
+  `deviceId`) is overwritten on read-back; another device's unexpired one is
+  left to its own heartbeat. Readers (`useActivity`) hide expired documents
+  with a timer. Desktop clears on `before-quit` (main asks the renderer through
+  `window.tumultNative.onQuit`, waits for an ack capped at 1.5 s) and the
+  loopback RPC clears when the connection that set an activity drops. The web
+  has no quit hook: expiry is the backstop. A write that ran before profile
+  support was known skips the field and is retried once support answers
+  (`deferredFlush`).
+- **`announce()` never clobbers another device.** It re-asserts only when the
+  server says `offline` and the choice is not offline; Away set elsewhere or an
+  idle timeout is adopted. Only the FIRST announce at start restores the chosen
+  presence over whatever is there (opening the app means you are here).
+  announce/set/idle/exit writes share one promise chain; an unrecognised wire
+  value is refused; the heartbeat stops after 3 straight failures.
+- **Idle and exit are not chosen presences.** `setIdle` (UI `watchIdle`, 10 min
+  of no input) and `announceExit` (desktop quit) write `unavailable`/`offline`
+  WITHOUT touching `tumult.presence.desired`, only from a chosen Online, and
+  idle only undoes what idle did. "Invisible" is the old persistent Offline,
+  relabelled. Do Not Disturb is device-local (`tumult.presence.dnd`, silences
+  `NotificationTracker`); it is NOT advertised to other users.
+- **Poller:** at most 8 requests in flight, a 429 pauses polling for the
+  server's `retry_after_ms`, three straight failures publish `unknown`, polling
+  pauses while the document is hidden, and a polled answer older than 10 min
+  reads `unknown` (`POLLED_PRESENCE_MAX_AGE_MS`).
+- **Status "clear after"** (`activity/statusExpiry.ts`, run by
+  `ActivityController`): the expiry is stored with the message it applies to and
+  dropped when the status becomes something else.
+- Activity types now include `competing` and `streaming` plus `party`
+  `{size,max}`; Discord IPC types 1/5 map to them.
+- Not built: sending DND to other users, an emoji picker in the status dialog,
+  a "presence is off on this server" note, evicting users who left every room.
+
 ### Own presence & status
 
 - `getPresence(userId)` is a plain REST GET returning

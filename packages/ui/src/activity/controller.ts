@@ -180,6 +180,16 @@ export class ActivityController {
         this.nativeSettled = false;
         this.deferredFlush = false;
         this.subscriptions.push(() => this.stopHeartbeat());
+        // Desktop quit: clear a live activity and tell the server we left,
+        // before the window goes. The web has no reliable hook; the live
+        // expiry and idle cover it.
+        const quit = globalThis.window?.tumultNative?.onQuit?.(async () => {
+            // Main cleared the native feed just before this; wait for that
+            // clear (a queued publish) to land before acking the quit.
+            await this.chain;
+            await this.client.announceExit().catch(() => {});
+        });
+        if (quit) this.subscriptions.push(quit);
         // Auto-idle: core writes Away (without remembering it) after 10 quiet
         // minutes and restores Online on the next input.
         this.subscriptions.push(

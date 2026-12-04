@@ -18,7 +18,7 @@
 
 import { contextBridge, ipcRenderer } from "electron";
 
-import { NATIVE_ACTIVITY_IPC, UPDATER_IPC } from "../../web/src/desktop.ts";
+import { NATIVE_ACTIVITY_IPC, NATIVE_QUIT_ACK_IPC, NATIVE_QUIT_IPC, UPDATER_IPC } from "../../web/src/desktop.ts";
 
 // The bridge value types, the same shapes the shell reads. `import type` only —
 // esbuild erases them, so the renderer-side preload never pulls Vue or the RPC
@@ -43,6 +43,11 @@ interface TumultNativeBridge {
      * unsubscribe the caller runs on teardown.
      */
     onActivity: (callback: (activity: NativeActivity | null) => void) => () => void;
+    /**
+     * Run `callback` when the app is about to quit. The quit waits (briefly)
+     * for the returned promise, so the page can clear its activity first.
+     */
+    onQuit: (callback: () => void | Promise<void>) => () => void;
 }
 
 let latest: NativeActivity | null = null;
@@ -53,8 +58,19 @@ ipcRenderer.on(NATIVE_ACTIVITY_IPC, (_event, activity: NativeActivity | null) =>
     for (const callback of subscribers) callback(latest);
 });
 
+const quitHandlers = new Set<() => void | Promise<void>>();
+ipcRenderer.on(NATIVE_QUIT_IPC, () => {
+    void Promise.allSettled([...quitHandlers].map((handler) => Promise.resolve().then(handler))).then(() =>
+        ipcRenderer.send(NATIVE_QUIT_ACK_IPC),
+    );
+});
+
 const bridge: TumultNativeBridge = {
     snapshot: () => latest,
+    onQuit(callback) {
+        quitHandlers.add(callback);
+        return () => void quitHandlers.delete(callback);
+    },
     onActivity(callback) {
         subscribers.add(callback);
         // Deliver the current value at subscription time, mirroring the feed a
