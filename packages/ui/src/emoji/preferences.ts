@@ -76,3 +76,75 @@ export function recentKey(pick: { kind: "unicode"; entry: { hexcode: string } } 
 export function recordRecent(pick: Parameters<typeof recentKey>[0]): void {
     writeRecent(pushRecent(readRecent(), recentKey(pick)));
 }
+
+/**
+ * The quick-reaction bar: the four emoji the message context menu (and the
+ * reaction popover's quick row) offer in one click. A device preference like
+ * the recents, under its own key.
+ *
+ * - `custom` (the default): four emoji the user picked, starting from
+ *   {@link DEFAULT_QUICK_REACTIONS} — today's look.
+ * - `recent`: the four most recently picked Unicode emoji (`tumult.emoji.recent`),
+ *   padded with the defaults. A custom emote in the recents is skipped: its key
+ *   needs the current room's packs, and the bar is the same in every room.
+ */
+export const QUICK_REACTIONS_KEY = "tumult.emoji.quickReactions";
+export const QUICK_REACTION_COUNT = 4;
+export const DEFAULT_QUICK_REACTIONS: readonly string[] = ["👍", "❤️", "😂", "🎉"];
+
+export type QuickReactionMode = "recent" | "custom";
+
+export interface QuickReactionSetting {
+    mode: QuickReactionMode;
+    /** Exactly {@link QUICK_REACTION_COUNT} emoji, used in `custom` mode. */
+    custom: readonly string[];
+}
+
+export const DEFAULT_QUICK_REACTION_SETTING: QuickReactionSetting = {
+    mode: "custom",
+    custom: DEFAULT_QUICK_REACTIONS,
+};
+
+/** Pure: coerce whatever storage held into a valid setting, slot by slot. */
+export function normalizeQuickReactionSetting(value: unknown): QuickReactionSetting {
+    const raw = typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+    const mode: QuickReactionMode = raw.mode === "recent" ? "recent" : "custom";
+    const stored = Array.isArray(raw.custom) ? raw.custom : [];
+    const custom = DEFAULT_QUICK_REACTIONS.map((fallback, index) => {
+        const slot: unknown = stored[index];
+        return typeof slot === "string" && slot.length > 0 ? slot : fallback;
+    });
+    return { mode, custom };
+}
+
+export function readQuickReactionSetting(): QuickReactionSetting {
+    try {
+        const stored = globalThis.localStorage?.getItem(QUICK_REACTIONS_KEY);
+        return normalizeQuickReactionSetting(stored ? JSON.parse(stored) : null);
+    } catch {
+        return DEFAULT_QUICK_REACTION_SETTING;
+    }
+}
+
+export function writeQuickReactionSetting(setting: QuickReactionSetting): void {
+    try {
+        globalThis.localStorage?.setItem(QUICK_REACTIONS_KEY, JSON.stringify(normalizeQuickReactionSetting(setting)));
+    } catch {
+        // Blocked storage: the choice lasts for this session only.
+    }
+}
+
+/**
+ * Pure: the four emoji the bar shows. `recent` is the recents already resolved
+ * to characters (newest first); duplicates collapse, and the defaults fill any
+ * slot the recents cannot.
+ */
+export function quickReactionsFor(setting: QuickReactionSetting, recent: readonly string[]): string[] {
+    if (setting.mode === "custom") return [...setting.custom].slice(0, QUICK_REACTION_COUNT);
+    const out: string[] = [];
+    for (const emoji of [...recent, ...DEFAULT_QUICK_REACTIONS]) {
+        if (out.length === QUICK_REACTION_COUNT) break;
+        if (!out.includes(emoji)) out.push(emoji);
+    }
+    return out;
+}

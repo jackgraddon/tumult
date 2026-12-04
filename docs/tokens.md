@@ -196,7 +196,7 @@ everything built on it.
 | `--timeline-gutter-width` | size | `var(--prim-size-md)` | Message gutter. |
 | `--badge-min-size` | size | `var(--prim-size-xs)` | Unread badge. |
 | `--presence-dot-size` | size | `var(--prim-size-2xs)` | Presence dot. |
-| `--verified-badge-size` | size | `var(--prim-size-xs)` | Verified-identity shield (replaces the presence dot). |
+| `--verified-badge-size` | size | `var(--presence-dot-size)` | Verified-identity shield (replaces the presence dot). Its slot is always the dot's width, so rows line up with or without it. |
 | `--border-width` | border-width | `var(--prim-border-width)` | Default border. |
 | `--border-width-medium` | border-width | `var(--prim-border-width-medium)` | Thin ring (hollow presence dot). |
 | `--border-width-strong` | border-width | `var(--prim-border-width-strong)` | Emphasis border. |

@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from "reka-ui";
 import { reportError } from "@tumult/core/errors";
 import type { GlobalImagePackView, ImagePackDraft } from "@tumult/core";
 
+import EmojiPicker from "../emoji/EmojiPicker.vue";
 import PackEditor from "../emoji/PackEditor.vue";
+import type { QuickReactionMode } from "../emoji/preferences.ts";
+import { quickReactionSetting, setQuickReactionSetting } from "../emoji/quickReactions.ts";
+import type { EmojiSuggestion } from "../emoji/shortcode.ts";
+import SegmentedChoice from "./SegmentedChoice.vue";
 import { cloneDraft, imageErrors, sameDraft } from "../emoji/packEditor.ts";
 import Icon from "../icons/Icon.vue";
 import { useSubscribable } from "../subscribable.ts";
@@ -20,6 +26,29 @@ import type { SettingsTabProps } from "./tabs.ts";
 // (Emoji → Use everywhere); this page only lists and removes. Removing never
 // touches the pack itself, only this account's list.
 const props = defineProps<SettingsTabProps>();
+
+// The quick-reaction bar (message context menu + the reaction popover's quick
+// row). A device preference, like the recents it can follow.
+const quick = quickReactionSetting();
+const quickModeOptions = [
+    { value: "recent", label: "Most recent" },
+    { value: "custom", label: "Custom" },
+];
+/** Which custom slot's picker is open, or null. */
+const slotOpen = ref<number | null>(null);
+
+function setQuickMode(mode: string): void {
+    setQuickReactionSetting({ ...quick.value, mode: mode as QuickReactionMode });
+}
+
+function pickSlot(index: number, suggestion: EmojiSuggestion): void {
+    // The bar is the same in every room, so only Unicode fits a slot.
+    if (suggestion.kind !== "unicode") return;
+    const custom = [...quick.value.custom];
+    custom[index] = suggestion.unicode;
+    setQuickReactionSetting({ ...quick.value, custom });
+    slotOpen.value = null;
+}
 
 const packs = useSubscribable(props.client.globalImagePacks());
 
@@ -90,6 +119,49 @@ async function remove(pack: GlobalImagePackView): Promise<void> {
 </script>
 
 <template>
+    <section class="tumult-settings-section" data-testid="quick-reactions">
+        <h3 class="tumult-settings-heading">Quick reactions</h3>
+        <p class="tumult-settings-note">
+            The four reactions a message's right-click menu offers in one click. The button after them opens the full
+            picker.
+        </p>
+        <SegmentedChoice
+            name="tumult-quick-reactions"
+            label="Quick reactions"
+            :options="quickModeOptions"
+            :model-value="quick.mode"
+            @update:model-value="setQuickMode"
+        />
+        <p v-if="quick.mode === 'recent'" class="tumult-settings-note">
+            Your four most recently used emoji, filled out with 👍 ❤️ 😂 🎉 until you have used four.
+        </p>
+        <div v-else class="tumult-quick-slots" role="group" aria-label="Custom quick reactions">
+            <PopoverRoot
+                v-for="(emoji, index) in quick.custom"
+                :key="index"
+                :open="slotOpen === index"
+                @update:open="(open) => (slotOpen = open ? index : null)"
+            >
+                <PopoverTrigger as-child>
+                    <button
+                        type="button"
+                        class="tumult-quick-slot"
+                        :data-testid="`quick-slot-${index}`"
+                        :aria-label="`Quick reaction ${index + 1}: ${emoji}. Change`"
+                        :title="`Change quick reaction ${index + 1}`"
+                    >
+                        {{ emoji }}
+                    </button>
+                </PopoverTrigger>
+                <PopoverPortal>
+                    <PopoverContent class="tumult-emoji-popover" side="bottom" align="start" :side-offset="8" :collision-padding="8">
+                        <EmojiPicker mode="composer" @pick="(pick) => pickSlot(index, pick)" />
+                    </PopoverContent>
+                </PopoverPortal>
+            </PopoverRoot>
+        </div>
+    </section>
+
     <section class="tumult-settings-section" data-testid="personal-pack">
         <h3 class="tumult-settings-heading">Your emoji</h3>
         <p class="tumult-settings-note">
@@ -157,6 +229,30 @@ async function remove(pack: GlobalImagePackView): Promise<void> {
 </template>
 
 <style scoped>
+.tumult-quick-slots {
+    display: flex;
+    gap: var(--space-2);
+}
+.tumult-quick-slot {
+    display: grid;
+    place-items: center;
+    width: var(--emoji-picker-cell-size);
+    height: var(--emoji-picker-cell-size);
+    padding: 0;
+    font-family: var(--font-emoji);
+    font-size: var(--emoji-picker-glyph-size);
+    line-height: var(--leading-none);
+    background: var(--surface-inset);
+    border: var(--border-width) solid var(--border-default);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+}
+.tumult-quick-slot:hover {
+    border-color: var(--accent);
+}
+.tumult-quick-slot:focus-visible {
+    outline: var(--focus-ring-outline) solid var(--focus-ring-color);
+}
 .tumult-emoji-personal {
     display: flex;
     min-height: var(--emoji-personal-pack-min-height);

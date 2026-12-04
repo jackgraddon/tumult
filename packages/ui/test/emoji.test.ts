@@ -6,7 +6,14 @@ import type { CompactEmoji } from "emojibase";
 import { buildEmojiData } from "../src/emoji/data.ts";
 import { emoticonRuns } from "../src/emoji/emoticonRuns.ts";
 import { imageErrors, packStateKey, sameDraft, shortcodeFromFileName } from "../src/emoji/packEditor.ts";
-import { clampTone, pushRecent, recentKey } from "../src/emoji/preferences.ts";
+import {
+    DEFAULT_QUICK_REACTIONS,
+    clampTone,
+    normalizeQuickReactionSetting,
+    pushRecent,
+    quickReactionsFor,
+    recentKey,
+} from "../src/emoji/preferences.ts";
 import {
     customCandidates,
     expandShortcodes,
@@ -219,5 +226,32 @@ describe("packEditor", () => {
         const a = { displayName: "x", avatarUrl: null, usage: [], images: [] };
         assert.equal(sameDraft(a, { ...a }), true);
         assert.equal(sameDraft(a, { ...a, displayName: "y" }), false);
+    });
+});
+
+describe("quick reactions", () => {
+    it("defaults to Custom with today's four", () => {
+        assert.deepEqual(normalizeQuickReactionSetting(null), { mode: "custom", custom: ["👍", "❤️", "😂", "🎉"] });
+        assert.deepEqual(DEFAULT_QUICK_REACTIONS, ["👍", "❤️", "😂", "🎉"]);
+    });
+
+    it("repairs a stored setting slot by slot", () => {
+        assert.deepEqual(normalizeQuickReactionSetting({ mode: "recent", custom: ["🔥", 7, ""] }), {
+            mode: "recent",
+            custom: ["🔥", "❤️", "😂", "🎉"],
+        });
+        assert.equal(normalizeQuickReactionSetting({ mode: "bogus" }).mode, "custom");
+    });
+
+    it("Custom shows the picked four, whatever the recents", () => {
+        const setting = { mode: "custom" as const, custom: ["🔥", "👀", "🚀", "✅"] };
+        assert.deepEqual(quickReactionsFor(setting, ["😮", "😢"]), ["🔥", "👀", "🚀", "✅"]);
+    });
+
+    it("Most recent takes the newest four and pads with the defaults", () => {
+        const setting = { mode: "recent" as const, custom: DEFAULT_QUICK_REACTIONS };
+        assert.deepEqual(quickReactionsFor(setting, ["😮", "😢", "👀", "🚀", "🔥"]), ["😮", "😢", "👀", "🚀"]);
+        assert.deepEqual(quickReactionsFor(setting, ["😮", "👍"]), ["😮", "👍", "❤️", "😂"]);
+        assert.deepEqual(quickReactionsFor(setting, []), ["👍", "❤️", "😂", "🎉"]);
     });
 });

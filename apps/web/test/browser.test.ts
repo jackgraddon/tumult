@@ -899,6 +899,16 @@ describe("browser smoke test (fake client)", () => {
         // the row's height, so it stays within the avatar beside it.
         const [shieldBox, avatarBox] = await Promise.all([shield.boundingBox(), alice.locator(".tumult-avatar").first().boundingBox()]);
         assert.ok(shieldBox && avatarBox && shieldBox.height <= avatarBox.height, `shield ${shieldBox?.height} taller than avatar ${avatarBox?.height}`);
+        // The shield takes exactly the dot's slot, so a verified row's avatar
+        // and name line up with an unverified one's.
+        const dotBox = await bob.locator(".tumult-member-dot").boundingBox();
+        assert.ok(dotBox && shieldBox, "both markers render");
+        assert.equal(shieldBox.width, dotBox.width, "the shield is wider than the presence dot");
+        const [aliceName, bobName] = await Promise.all([
+            alice.locator(".tumult-member-name").boundingBox(),
+            bob.locator(".tumult-member-name").boundingBox(),
+        ]);
+        assert.equal(aliceName?.x, bobName?.x, "a verified row's name is out of line with an unverified one's");
     });
 
     it("renders a member's activity from a profile field in place of the status line", async () => {
@@ -2831,7 +2841,6 @@ describe("browser smoke test (fake client)", () => {
         // Alice sits at our own level (100): there is nothing to moderate.
         await openMessageMenu("react to this");
         for (const label of [
-            "Add reaction",
             "Reply",
             "Copy text",
             "Copy link",
@@ -2846,13 +2855,19 @@ describe("browser smoke test (fake client)", () => {
             "an equal-ranked sender must not offer a moderation delete",
         );
         const quickReactions = page.locator(
-            ".tumult-message-menu .tumult-quick-reactions .tumult-reaction-pick",
+            ".tumult-message-menu .tumult-quick-reactions .tumult-reaction-pick:not(.tumult-reaction-pick-more)",
+        );
+        assert.deepEqual(
+            (await quickReactions.allTextContents()).map((text) => text.trim()),
+            ["👍", "❤️", "😂", "🎉"],
+            "the inline quick-reaction row should carry the default custom four",
         );
         assert.equal(
-            await quickReactions.count(),
-            4,
-            "the inline quick-reaction row should carry four emoji",
+            await page.locator(".tumult-message-menu .tumult-quick-reactions .tumult-reaction-pick-more").count(),
+            1,
+            "the row ends with one button that opens the full picker",
         );
+        assert.equal(await menuItem("Add reaction").count(), 0, "the old reaction submenu is gone");
         // The menu lives in a body-level portal, so this also proves the row's
         // SCOPED styles travel with it (the menu chrome is global CSS).
         assert.equal(
@@ -2918,9 +2933,9 @@ describe("browser smoke test (fake client)", () => {
         );
 
         // It must still be clickable where it claims to be.
-        // 🚀 is deliberately absent from this fixture's existing reactions.
-        await popover.locator(".tumult-reaction-quick-pick", { hasText: /^🚀$/ }).click();
-        await row.locator(".tumult-reaction-chip", { hasText: "🚀" }).waitFor({ timeout: 5_000 });
+        // 😂 is in the default quick bar and absent from the fixture's reactions.
+        await popover.locator(".tumult-reaction-quick-pick", { hasText: /^😂$/ }).click();
+        await row.locator(".tumult-reaction-chip", { hasText: "😂" }).waitFor({ timeout: 5_000 });
         await page.keyboard.press("Escape");
     });
 
@@ -3018,17 +3033,26 @@ describe("browser smoke test (fake client)", () => {
     });
 
     it("reacts and inspects a message through the menu", async () => {
-        // Submenu: nested one level, opened by hover like a user would.
+        // One click from the menu's quick row.
         await openMessageMenu("react to this");
-        await menuItem("Add reaction").hover();
-        await page.waitForSelector(".tumult-reaction-grid", { timeout: 5_000 });
-        const palette = page.locator(".tumult-reaction-grid .tumult-reaction-pick");
-        assert.equal(await palette.count(), 8, "the submenu should carry the full palette");
+        const quickRow = page.locator(".tumult-message-menu .tumult-quick-reactions");
         // 🎉 is deliberately not one of the fixture's reactions.
-        await palette.filter({ hasText: /^🎉$/ }).click();
+        await quickRow.locator(".tumult-reaction-pick", { hasText: /^\s*🎉\s*$/ }).click();
 
         const reactedRow = page.locator(".tumult-virtual-row", { hasText: "react to this" }).first();
         await reactedRow.locator(".tumult-reaction-chip", { hasText: "🎉" }).waitFor({ timeout: 5_000 });
+
+        // The row's last button opens the full picker (the hover bar's own),
+        // which survives the menu closing and reacts from search.
+        await openMessageMenu("react to this");
+        await page.locator(".tumult-message-menu .tumult-reaction-pick-more").click();
+        await page.waitForSelector(".tumult-message-menu", { state: "detached", timeout: 5_000 });
+        const picker = page.locator(".tumult-reaction-popover .tumult-reaction-picker");
+        await picker.waitFor({ timeout: 5_000 });
+        await picker.locator(".tumult-emoji-search").fill("rocket");
+        await picker.locator('.tumult-emoji-cell[data-shortcode="rocket"]').first().click();
+        await reactedRow.locator(".tumult-reaction-chip", { hasText: "🚀" }).waitFor({ timeout: 5_000 });
+        await picker.waitFor({ state: "detached", timeout: 5_000 });
 
         // View source: the row-local dialog over the shared dialog chrome.
         await openMessageMenu("react to this");
@@ -3056,6 +3080,46 @@ describe("browser smoke test (fake client)", () => {
         );
         await dialog.locator(".tumult-dialog-button").click();
         await dialog.waitFor({ state: "hidden", timeout: 5_000 });
+    });
+
+    it("lets Settings → Emoji choose the menu's quick reactions", async () => {
+        await openSettingsPage("Emoji");
+        const section = page.getByTestId("quick-reactions");
+        await section.waitFor({ timeout: 5_000 });
+        assert.equal(await section.locator('input[name="tumult-quick-reactions"]:checked').inputValue(), "custom", "Custom is the default");
+        // Custom: swap the first slot through the shared picker.
+        await section.getByTestId("quick-slot-0").click();
+        const picker = page.locator(".tumult-emoji-popover .tumult-emoji-picker");
+        await picker.waitFor({ timeout: 5_000 });
+        await picker.locator(".tumult-emoji-search").fill("fire");
+        await picker.locator('.tumult-emoji-cell[data-shortcode="fire"]').first().click();
+        await picker.waitFor({ state: "detached", timeout: 5_000 });
+        assert.equal((await section.getByTestId("quick-slot-0").textContent())?.trim(), "🔥");
+        await page.keyboard.press("Escape");
+        await page.locator(".tumult-settings").waitFor({ state: "detached", timeout: 5_000 });
+
+        await openMessageMenu("react to this");
+        const quick = page.locator(".tumult-message-menu .tumult-quick-reactions .tumult-reaction-pick:not(.tumult-reaction-pick-more)");
+        assert.deepEqual((await quick.allTextContents()).map((text) => text.trim()), ["🔥", "❤️", "😂", "🎉"]);
+        await page.keyboard.press("Escape");
+        await page.waitForSelector(".tumult-message-menu", { state: "detached", timeout: 5_000 });
+
+        // Most recent: the newest picks lead (🔥 and 🚀 were just picked).
+        await openSettingsPage("Emoji");
+        await section.locator('input[name="tumult-quick-reactions"][value="recent"]').check({ force: true });
+        await page.keyboard.press("Escape");
+        await page.locator(".tumult-settings").waitFor({ state: "detached", timeout: 5_000 });
+        await openMessageMenu("react to this");
+        await page.waitForFunction(
+            () => document.querySelector(".tumult-message-menu .tumult-quick-reactions .tumult-reaction-pick")?.textContent?.trim() === "🔥",
+            undefined,
+            { timeout: 5_000 },
+        );
+        const recent = (await quick.allTextContents()).map((text) => text.trim());
+        assert.deepEqual(recent.slice(0, 2), ["🔥", "🚀"], `recents should lead: ${recent.join(" ")}`);
+        assert.equal(recent.length, 4);
+        await page.keyboard.press("Escape");
+        await page.waitForSelector(".tumult-message-menu", { state: "detached", timeout: 5_000 });
     });
 
     it("confirms, then deletes a message from the menu when we outrank its sender", async () => {
