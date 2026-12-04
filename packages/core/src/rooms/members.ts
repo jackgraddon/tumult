@@ -35,7 +35,12 @@ export interface PresenceInput {
     statusMessage: string | null;
     /** When they were last active (ms since epoch), `null` when unknown. */
     lastActiveTs: number | null;
+    /** When this answer was fetched; stale answers read as `unknown`. */
+    fetchedAt?: number;
 }
+
+/** A polled answer older than this is not shown as truth (poller stalled/failing). */
+export const POLLED_PRESENCE_MAX_AGE_MS = 10 * 60_000;
 
 /** The presence half of a {@link MemberView} — what any one source can answer. */
 interface PresenceFacts {
@@ -95,8 +100,8 @@ function snapshotMembers(
             ...(isSelf
                 ? {
                       presence: selfPresence.presence,
-                      // Our own dot is "now" whenever presence is known at all.
-                      lastActiveTs: selfPresence.presence === "unknown" ? null : Date.now(),
+                      // Only an online self is "active now"; away/offline has no honest time.
+                      lastActiveTs: selfPresence.presence === "online" ? Date.now() : null,
                       statusMessage: selfPresence.statusMessage,
                   }
                 : presenceOf(matrix, member.userId, livePresence, syncStatus, polled)),
@@ -149,7 +154,7 @@ function presenceOf(
     // classic sync it is the same server truth. (The poller does not run at
     // all under classic sync, so this map is empty there.)
     const poll = polled.get(userId);
-    if (poll) {
+    if (poll && (poll.fetchedAt === undefined || Date.now() - poll.fetchedAt <= POLLED_PRESENCE_MAX_AGE_MS)) {
         return { presence: poll.presence, lastActiveTs: poll.lastActiveTs, statusMessage: poll.statusMessage };
     }
     if (!livePresence.has(userId)) return { presence: "unknown", lastActiveTs: null, statusMessage: null };

@@ -199,3 +199,67 @@ describe("PresencePoller", () => {
         assert.ok(m.presenceHits.includes("@bob:localhost"), "the slow tick refreshes non-priority users")
     })
 })
+
+describe("PresencePoller hardening", () => {
+    const member = (n: number) => ({ userId: `@u${n}:localhost`, membership: "join" }) as unknown as RoomMember;
+    const wait = (ms = 10) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    it("never has more than eight requests in flight", async () => {
+        const members = Array.from({ length: 20 }, (_, i) => member(i));
+        let inFlight = 0;
+        let peak = 0;
+        const m = {
+            getRooms: () => [room("!a", members)],
+            getPresence: async () => {
+                inFlight += 1;
+                peak = Math.max(peak, inFlight);
+                await wait(5);
+                inFlight -= 1;
+                return { presence: "online" };
+            },
+        } as unknown as MatrixClient;
+        const seen: PresenceInput[] = [];
+        const poller = new PresencePoller(m, (p) => seen.push(...p));
+        poller.tick();
+        await wait(100);
+        assert.ok(peak <= 8, `peak ${peak}`);
+        assert.equal(seen.length, 20, "queued users are still polled");
+        poller.detachAll();
+    });
+
+    it("stops asking after a 429 until the server's window passes", async () => {
+        let hits = 0;
+        const m = {
+            getRooms: () => [room("!a", [member(1)])],
+            getPresence: async () => {
+                hits += 1;
+                throw Object.assign(new Error("limited"), { httpStatus: 429, data: { retry_after_ms: 60_000 } });
+            },
+        } as unknown as MatrixClient;
+        const poller = new PresencePoller(m, () => {});
+        poller.tick();
+        await wait();
+        poller.tick();
+        await wait();
+        assert.equal(hits, 1);
+        poller.detachAll();
+    });
+
+    it("decays a repeatedly failing user to unknown", async () => {
+        const m = {
+            getRooms: () => [room("!a", [member(1)])],
+            getPresence: async () => {
+                throw new Error("down");
+            },
+        } as unknown as MatrixClient;
+        const seen: PresenceInput[] = [];
+        const poller = new PresencePoller(m, (p) => seen.push(...p));
+        for (let i = 0; i < 3; i++) {
+            poller.tick();
+            await wait();
+        }
+        await wait(1100);
+        assert.deepEqual(seen.map((x) => x.presence), ["unknown"]);
+        poller.detachAll();
+    });
+});

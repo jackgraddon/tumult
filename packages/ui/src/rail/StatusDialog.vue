@@ -64,6 +64,7 @@ function submit(): void {
         description="Your presence and status message are visible to people who share a room with you."
         submit-label="Save"
         :busy="busy"
+        :submit-disabled="ownPresence === null"
         :error="error"
         @close="emit('close')"
         @submit="submit"

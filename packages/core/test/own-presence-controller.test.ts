@@ -67,6 +67,35 @@ describe("OwnPresenceController", () => {
         assert.deepEqual(ctl.feed.get(), { presence: "unavailable", statusMessage: "Busy" });
     });
 
+    it("announce adopts an Away set elsewhere instead of overwriting it", async () => {
+        const matrix = stubMatrix({ current: { presence: "unavailable", status_msg: "brb" } });
+        const ctl = new OwnPresenceController(context(() => matrix));
+        await ctl.announce();
+        assert.deepEqual(matrix.writes, []);
+        assert.deepEqual(ctl.feed.get(), { presence: "unavailable", statusMessage: "brb" });
+    });
+
+    it("announce does not fight a chosen Offline when the server says offline", async () => {
+        const matrix = stubMatrix({ current: { presence: "offline" } });
+        const ctl = new OwnPresenceController(context(() => matrix, { [PRESENCE_KEY]: JSON.stringify("offline") }));
+        await ctl.announce();
+        assert.deepEqual(matrix.writes, []);
+    });
+
+    it("refuses a presence value outside the spec and keeps the last snapshot", async () => {
+        const matrix = stubMatrix({ current: { presence: "busy" as never } });
+        const ctl = new OwnPresenceController(context(() => matrix));
+        const originalError = console.error;
+        console.error = () => {};
+        try {
+            await ctl.announce();
+        } finally {
+            console.error = originalError;
+        }
+        assert.equal(ctl.feed.get(), null);
+        assert.deepEqual(matrix.writes, []);
+    });
+
     it("announce defaults the choice to online and writes nothing when the server agrees", async () => {
         const matrix = stubMatrix({ current: { presence: "online" } });
         const ctl = new OwnPresenceController(context(() => matrix));
@@ -128,9 +157,14 @@ describe("OwnPresenceController", () => {
         it("start announces now and on every heartbeat until stop() clears the interval", async () => {
             const matrix = stubMatrix({ current: { presence: "online" } });
             const ctl = new OwnPresenceController(context(() => matrix));
+            const settle = async (): Promise<void> => {
+                for (let i = 0; i < 5; i++) await Promise.resolve();
+            };
             ctl.start(matrix);
+            await settle();
             assert.equal(matrix.reads, 1);
             mock.timers.tick(OWN_PRESENCE_HEARTBEAT_MS);
+            await settle();
             assert.equal(matrix.reads, 2);
             ctl.stop();
             ctl.stop();

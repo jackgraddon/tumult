@@ -46,6 +46,10 @@ export class OwnPresenceController {
     private heartbeat: ReturnType<typeof setInterval> | null = null;
     /** Coalesces `m.presence` bursts for our own user into one read. */
     private readonly refreshTask: ThrottledTask;
+    /** Serializes announce/set so a heartbeat cannot interleave with a save. */
+    private queue: Promise<void> = Promise.resolve();
+    /** Consecutive failed heartbeats; presence is treated as off past the cap. */
+    private failures = 0;
 
     // No parameter properties: Node's type-stripping only supports erasable syntax.
     public constructor(ctx: ClientContext) {
@@ -84,7 +88,20 @@ export class OwnPresenceController {
         this.ctx.storage.removeItem(PRESENCE_KEY);
     }
 
-    public async set(presence: OwnPresenceState, statusMessage?: string): Promise<void> {
+    private enqueue<T>(task: () => Promise<T>): Promise<T> {
+        const run = this.queue.then(task, task);
+        this.queue = run.then(
+            () => undefined,
+            () => undefined,
+        );
+        return run;
+    }
+
+    public set(presence: OwnPresenceState, statusMessage?: string): Promise<void> {
+        return this.enqueue(() => this.write(presence, statusMessage));
+    }
+
+    private async write(presence: OwnPresenceState, statusMessage?: string): Promise<void> {
         const client = this.ctx.matrix();
         if (!client) throw new Error("Cannot set presence before start()");
         await client.setPresence(statusMessage === undefined ? { presence } : { presence, status_msg: statusMessage });
@@ -121,13 +138,21 @@ export class OwnPresenceController {
      * Publishes whichever the server ends up holding. Never throws: a server
      * with presence disabled keeps the last snapshot, as in refresh().
      */
-    public async announce(): Promise<void> {
+    public announce(): Promise<void> {
+        return this.enqueue(() => this.reassert());
+    }
+
+    private async reassert(): Promise<void> {
         const client = this.ctx.matrix();
         if (!client) return;
         try {
             const current = await readOwnPresence(client);
+            this.failures = 0;
             const desired = this.ctx.storage.getItem<OwnPresenceState>(PRESENCE_KEY) ?? "online";
-            if (current.presence !== desired && this.ctx.matrix() === client) {
+            // Only the "server never heard from us" case is ours to fix
+            // (sliding sync reports offline). Any other server value — Away set
+            // on another client, an idle timeout — is adopted, not overwritten.
+            if (current.presence === "offline" && desired !== "offline" && this.ctx.matrix() === client) {
                 await client.setPresence(
                     current.statusMessage === null
                         ? { presence: desired }
@@ -137,7 +162,16 @@ export class OwnPresenceController {
             }
             if (this.ctx.matrix() === client) this.feed.set(current);
         } catch (error) {
-            console.error("[tumult] own presence announce failed", error);
+            // A server with presence disabled would otherwise log every minute
+            // for the whole session; stop the heartbeat after a few misses.
+            this.failures += 1;
+            if (this.failures >= 3 && this.heartbeat !== null) {
+                clearInterval(this.heartbeat);
+                this.heartbeat = null;
+                console.error("[tumult] own presence unavailable; heartbeat stopped", error);
+            } else if (this.failures < 3) {
+                console.error("[tumult] own presence announce failed", error);
+            }
         }
     }
 }
