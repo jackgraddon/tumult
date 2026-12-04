@@ -20,16 +20,25 @@ const props = defineProps<{
 
 const resolve = useMediaResolver();
 const src = ref<string | null>(null);
+/**
+ * While resolving, an empty box of the final size holds the place: swapping
+ * `:shortcode:` text for the image would re-measure a virtualized row.
+ */
+const failed = ref(false);
 
 watch(
     () => props.url,
     async (url) => {
         src.value = null;
+        failed.value = !resolve;
         if (!resolve) return;
         try {
-            src.value = await resolve(url, 64);
+            const resolved = await resolve(url, 64);
+            if (props.url !== url) return; // a newer url won the race
+            src.value = resolved;
+            failed.value = !resolved;
         } catch {
-            src.value = null;
+            if (props.url === url) failed.value = true;
         }
     },
     { immediate: true },
@@ -43,9 +52,10 @@ watch(
         :src="src"
         :alt="alt"
         :title="`:${shortcode}:`"
-        @error="src = null"
+        @error="(src = null), (failed = true)"
     />
-    <span v-else class="tumult-emote-fallback" :title="alt">:{{ shortcode }}:</span>
+    <span v-else-if="failed" class="tumult-emote-fallback" :title="alt">:{{ shortcode }}:</span>
+    <span v-else class="tumult-emote tumult-emote-pending" role="img" :aria-label="alt"></span>
 </template>
 
 <style scoped>
@@ -54,6 +64,9 @@ watch(
     height: var(--emoji-inline-size);
     object-fit: contain;
     vertical-align: middle;
+}
+.tumult-emote-pending {
+    display: inline-block;
 }
 .tumult-emote-fallback {
     color: var(--text-muted);

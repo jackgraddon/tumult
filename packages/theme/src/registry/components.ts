@@ -152,6 +152,8 @@ export const COMPONENT_TOKENS: TokenDef[] = [
     { name: "emoji-inline-size", tier: "component", kind: "size", description: "Side of one custom emote rendered inline in a message (MSC2545)." },
     { name: "emoji-picker-width", tier: "component", kind: "layout", description: "Emoji picker panel width." },
     { name: "emoji-picker-height", tier: "component", kind: "size", description: "Emoji picker panel height." },
-    { name: "emoji-picker-cell-size", tier: "component", kind: "size", description: "One emoji cell's square side in the picker grid." },
+    { name: "emoji-picker-cell-size", tier: "component", kind: "size", description: "Minimum side of one square emoji cell in the picker grid." },
+    { name: "emoji-picker-glyph-size", tier: "component", kind: "size", description: "Size of one emoji (or custom emote) inside a picker cell." },
+    { name: "emoji-picker-preview-size", tier: "component", kind: "size", description: "Size of the highlighted emoji in the picker's preview footer." },
     { name: "emoji-suggestion-max-height", tier: "component", kind: "size", description: "Height cap of the composer's inline shortcode suggestions." },
 ];

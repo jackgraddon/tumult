@@ -162,3 +162,25 @@ export function customCandidates(
     }
     return out;
 }
+
+/** A regional indicator letter (U+1F1E6–1F1FF). */
+function isIndicator(codePoint: number | undefined): boolean {
+    return codePoint !== undefined && codePoint >= 0x1f1e6 && codePoint <= 0x1f1ff;
+}
+
+/**
+ * U+200C ZERO WIDTH NON-JOINER: invisible, and it stops a font from joining
+ * two regional indicators into a flag ligature.
+ */
+export const INDICATOR_SEPARATOR = "\u200C";
+
+/**
+ * The text to insert after `before` so a picked regional indicator stays a
+ * letter. Two indicators side by side ARE a flag (🇺 + 🇸 = 🇺🇸), so spelling a
+ * word out letter by letter would otherwise turn pairs into flags. Inserts
+ * the separator only between two indicators; everything else passes through.
+ */
+export function separateIndicators(before: string, insert: string): string {
+    const last = [...before].at(-1)?.codePointAt(0);
+    return isIndicator(last) && isIndicator(insert.codePointAt(0)) ? INDICATOR_SEPARATOR + insert : insert;
+}

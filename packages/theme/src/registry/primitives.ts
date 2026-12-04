@@ -61,7 +61,8 @@ export const PRIMITIVE_TOKENS: TokenDef[] = [
     { name: "prim-radius-full", tier: "primitive", kind: "radius", description: "Pills / avatars." },
 
     // Typography
-    { name: "prim-font-sans", tier: "primitive", kind: "typography", description: "UI font stack." },
+    { name: "prim-font-sans", tier: "primitive", kind: "typography", description: "UI text font stack, without emoji or a generic family (`font-sans` appends the emoji stack, which ends in one)." },
+    { name: "prim-font-emoji", tier: "primitive", kind: "typography", description: "Emoji font stack: the bundled \"Tumult Emoji\" (Noto Color Emoji), system emoji fallbacks, then a generic family." },
     { name: "prim-font-mono", tier: "primitive", kind: "typography", description: "Mono stack." },
     { name: "prim-text-2xs", tier: "primitive", kind: "typography", description: "9px." },
     { name: "prim-text-xs", tier: "primitive", kind: "typography", description: "12px." },

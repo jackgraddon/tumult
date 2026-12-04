@@ -1,7 +1,24 @@
 <script setup lang="ts">
 import Icon from "../icons/Icon.vue";
-import { computed, onBeforeUnmount, ref, watch } from "vue";
-import type { AttachmentSendResult, ChatClient, MessageView, OutgoingAttachment } from "@tumult/core";
+import { computed, nextTick, onBeforeUnmount, onScopeDispose, ref, shallowRef, watch } from "vue";
+import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from "reka-ui";
+import type {
+    AttachmentSendResult,
+    ChatClient,
+    EmoteRef,
+    ImagePackView,
+    MessageView,
+    OutgoingAttachment,
+    Subscription,
+} from "@tumult/core";
+
+import EmojiPicker from "../emoji/EmojiPicker.vue";
+import EmoteImage from "../emoji/EmoteImage.vue";
+import { loadEmojiData } from "../emoji/data.ts";
+import { recordRecent } from "../emoji/preferences.ts";
+import type { EmojiData } from "../emoji/data.ts";
+import { customCandidates, findShortcodeToken, rankSuggestions, replaceToken, separateIndicators } from "../emoji/shortcode.ts";
+import type { EmojiSuggestion, ShortcodeToken } from "../emoji/shortcode.ts";
 
 import { applyUploadLimit, fileIcon, formatBytes, previewKind, settleTray, toOutgoing } from "./attachments.ts";
 import { heicToJpeg, looksHeic } from "./heic.ts";
@@ -31,7 +48,12 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-    send: [body: string];
+    /**
+     * `emotes` are the custom emotes the user PICKED (picker or autocomplete)
+     * whose `:shortcode:` is still in the body; hand-typed shortcodes are not
+     * in it. Listeners that take only `body` keep working.
+     */
+    send: [body: string, emotes: EmoteRef[]];
     cancelReply: [];
 }>();
 
@@ -171,9 +193,155 @@ function submit(): void {
         executeCommand(resolved);
         return;
     }
-    emit("send", body);
+    emit("send", body, pickedIn(body));
     draft.value = "";
+    picked.clear();
     clearTyping();
+}
+
+// --- Emoji: picker, inline autocomplete, picked custom emotes ---------------
+
+/**
+ * The room's custom packs. Subscribed here rather than passed down: the
+ * composer already holds the client and room, and `imagePacks()` throws
+ * before `start()`, which simply means "no custom emotes" for now.
+ */
+const packs = shallowRef<readonly ImagePackView[]>([]);
+let packSub: Subscription | null = null;
+watch(
+    () => [props.client, props.roomId] as const,
+    ([client, roomId]) => {
+        packSub?.unsubscribe();
+        packSub = null;
+        packs.value = [];
+        if (!client || !roomId) return;
+        try {
+            const feed = client.imagePacks(roomId);
+            packs.value = feed.get();
+            packSub = feed.subscribe((next) => (packs.value = next));
+        } catch {
+            // Not started yet; the composer is re-created per room anyway.
+        }
+    },
+    { immediate: true },
+);
+onScopeDispose(() => packSub?.unsubscribe());
+const customEmotes = computed(() => customCandidates(packs.value));
+
+/**
+ * Custom emotes chosen from the picker or the suggestion list, by shortcode.
+ * Only these are upgraded to images at send (a typed `:foo:` stays text), and
+ * only while their token is still in the draft.
+ */
+const picked = new Map<string, EmoteRef>();
+function pickedIn(body: string): EmoteRef[] {
+    return [...picked.values()].filter((emote) => body.includes(`:${emote.shortcode}:`));
+}
+
+const emojiData = shallowRef<EmojiData | null>(null);
+function ensureEmojiData(): void {
+    if (emojiData.value) return;
+    loadEmojiData().then(
+        (data) => (emojiData.value = data),
+        (error: unknown) => console.warn("[tumult] emoji data failed to load", error),
+    );
+}
+
+/** Caret position; the input's own value changes do not carry it. */
+const caret = ref(0);
+/** A token the user dismissed with Escape stays closed until it changes. */
+const dismissedAt = ref<number | null>(null);
+const highlighted = ref(0);
+
+function syncCaret(): void {
+    caret.value = inputEl.value?.selectionStart ?? draft.value.length;
+}
+
+const token = computed<ShortcodeToken | null>(() => {
+    if (props.disabled) return null;
+    const found = findShortcodeToken(draft.value, caret.value);
+    if (!found || found.start === dismissedAt.value) return null;
+    return found;
+});
+watch(token, (next) => {
+    if (next) ensureEmojiData();
+    else dismissedAt.value = null;
+    highlighted.value = 0;
+});
+
+/** Needs two characters: one is noise in a dataset of ~1,900 emoji. */
+const suggestions = computed<EmojiSuggestion[]>(() => {
+    const current = token.value;
+    if (!current || current.query.length < 2 || !emojiData.value) return [];
+    return rankSuggestions(current.query, emojiData.value, customEmotes.value, 8);
+});
+const suggestionsOpen = computed(() => suggestions.value.length > 0);
+const suggestionId = (index: number): string => `tumult-emoji-suggestion-${index}`;
+
+function remember(suggestion: EmojiSuggestion): string {
+    if (suggestion.kind === "unicode") return suggestion.unicode;
+    picked.set(suggestion.shortcode, { shortcode: suggestion.shortcode, url: suggestion.url, body: suggestion.body });
+    return `:${suggestion.shortcode}:`;
+}
+
+function placeCaret(position: number): void {
+    caret.value = position;
+    void nextTick(() => {
+        const input = inputEl.value;
+        if (!input) return;
+        input.focus();
+        input.setSelectionRange(position, position);
+    });
+}
+
+function acceptSuggestion(suggestion: EmojiSuggestion): void {
+    const current = token.value;
+    if (!current) return;
+    // The picker records its own picks; autocomplete picks count as recent too.
+    recordRecent(suggestion);
+    const next = replaceToken(draft.value, current, `${remember(suggestion)} `);
+    draft.value = next.text;
+    placeCaret(next.caret);
+}
+
+function onComposerKeydown(event: KeyboardEvent): void {
+    if (!suggestionsOpen.value || event.isComposing) return;
+    const count = suggestions.value.length;
+    switch (event.key) {
+        case "ArrowDown":
+            highlighted.value = (highlighted.value + 1) % count;
+            break;
+        case "ArrowUp":
+            highlighted.value = (highlighted.value - 1 + count) % count;
+            break;
+        case "Tab":
+        case "Enter": {
+            const choice = suggestions.value[highlighted.value];
+            if (!choice) return;
+            acceptSuggestion(choice);
+            break;
+        }
+        case "Escape":
+            dismissedAt.value = token.value?.start ?? null;
+            break;
+        default:
+            return;
+    }
+    event.preventDefault();
+}
+
+const pickerOpen = ref(false);
+
+/** Insert at the caret (or replace the selection) and keep typing from there. */
+function onPickerPick(suggestion: EmojiSuggestion): void {
+    const input = inputEl.value;
+    const text = draft.value;
+    const start = input?.selectionStart ?? text.length;
+    const end = input?.selectionEnd ?? start;
+    const insert = separateIndicators(text.slice(0, start), remember(suggestion));
+    draft.value = text.slice(0, start) + insert + text.slice(end);
+    pickerOpen.value = false;
+    placeCaret(start + insert.length);
 }
 
 function openFilePicker(): void {
@@ -411,6 +579,40 @@ function onDrop(event: DragEvent): void {
                 </span>
             </button>
         </div>
+        <!-- Emoji suggestions: only while the caret sits in a `:partial` token. -->
+        <ul
+            v-if="suggestionsOpen"
+            id="tumult-emoji-suggestions"
+            class="tumult-composer-emoji"
+            role="listbox"
+            aria-label="Emoji suggestions"
+        >
+            <li
+                v-for="(suggestion, index) in suggestions"
+                :id="suggestionId(index)"
+                :key="`${suggestion.kind}:${suggestion.shortcode}`"
+                class="tumult-emoji-suggestion"
+                role="option"
+                :aria-selected="index === highlighted"
+                :data-shortcode="suggestion.shortcode"
+                @mousedown.prevent="acceptSuggestion(suggestion)"
+                @mousemove="highlighted = index"
+            >
+                <span class="tumult-emoji-suggestion-glyph">
+                    <EmoteImage
+                        v-if="suggestion.kind === 'custom'"
+                        :url="suggestion.url"
+                        :alt="suggestion.body"
+                        :shortcode="suggestion.shortcode"
+                    />
+                    <template v-else>{{ suggestion.unicode }}</template>
+                </span>
+                <span class="tumult-emoji-suggestion-code">:{{ suggestion.shortcode }}:</span>
+                <span class="tumult-emoji-suggestion-label">
+                    {{ suggestion.kind === "custom" ? suggestion.packName : suggestion.label }}
+                </span>
+            </li>
+        </ul>
         <!-- Staged attachments: nothing uploads until the message is sent. -->
         <ul v-if="tray.length > 0" class="tumult-composer-tray" aria-label="Attachments">
             <li
@@ -517,8 +719,37 @@ function onDrop(event: DragEvent): void {
                 :placeholder="sendDisabledReason ?? 'Send a message'"
                 autocomplete="off"
                 :disabled="disabled"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-controls="tumult-emoji-suggestions"
+                :aria-expanded="suggestionsOpen"
+                :aria-activedescendant="suggestionsOpen ? suggestionId(highlighted) : undefined"
                 @paste="onPaste"
+                @input="syncCaret"
+                @click="syncCaret"
+                @keyup="syncCaret"
+                @keydown="onComposerKeydown"
+                @blur="dismissedAt = token?.start ?? null"
             />
+            <PopoverRoot v-model:open="pickerOpen">
+                <PopoverTrigger as-child>
+                    <button
+                        type="button"
+                        class="tumult-composer-action tumult-composer-emoji-trigger"
+                        title="Emoji"
+                        aria-label="Emoji"
+                        :disabled="disabled"
+                        @mousedown.prevent
+                    >
+                        <Icon name="emoticon-plus-outline" />
+                    </button>
+                </PopoverTrigger>
+                <PopoverPortal>
+                    <PopoverContent class="tumult-emoji-popover" side="top" align="end" :side-offset="8">
+                        <EmojiPicker :packs="packs" mode="composer" @pick="onPickerPick" />
+                    </PopoverContent>
+                </PopoverPortal>
+            </PopoverRoot>
             <button
                 class="tumult-composer-send"
                 type="submit"
@@ -773,6 +1004,49 @@ function onDrop(event: DragEvent): void {
     font-size: var(--text-xs);
 }
 .tumult-command-description {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.tumult-composer-emoji {
+    max-height: var(--emoji-suggestion-max-height);
+    margin: var(--space-2) var(--space-3) 0;
+    padding: var(--space-1);
+    overflow-y: auto;
+    list-style: none;
+    border: var(--border-width) solid var(--border-default);
+    border-radius: var(--control-radius);
+    background: var(--surface-pane);
+}
+.tumult-emoji-suggestion {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--control-radius);
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    cursor: pointer;
+}
+.tumult-emoji-suggestion[aria-selected="true"] {
+    background: var(--roomlist-item-bg-hover);
+}
+.tumult-emoji-suggestion-glyph {
+    display: inline-grid;
+    font-family: var(--font-emoji);
+    place-items: center;
+    width: var(--emoji-inline-size);
+    font-size: var(--text-lg);
+    line-height: var(--leading-none);
+}
+.tumult-emoji-suggestion-code {
+    color: var(--text-primary);
+    font-weight: var(--weight-semibold);
+}
+.tumult-emoji-suggestion-label {
     flex: 1;
     min-width: 0;
     overflow: hidden;

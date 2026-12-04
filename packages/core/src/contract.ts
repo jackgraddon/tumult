@@ -174,8 +174,8 @@ export interface ImagePackView {
     /** Pack display name, falling back to the declaring room's name or id. */
     displayName: string;
     /**
-     * How this pack reached the room: the room's own pack, a globally pinned
-     * pack, or one inherited through the space hierarchy.
+     * How this pack reached the room: the room's own pack, one the user
+     * enabled globally, or one inherited through the space hierarchy.
      */
     source: "global" | "room" | "space";
     /** Pack avatar as `mxc://`, when it declares one. */
@@ -893,8 +893,8 @@ export interface ChatClient {
     loadMore(roomId: string): Promise<boolean>;
     /**
      * Resolved custom-emoji packs for one room, nearest source first: the
-     * room's own `m.room.image_pack`, packs globally pinned to it, then packs
-     * inherited through its space hierarchy (MSC2545).
+     * room's own packs, packs inherited through its space hierarchy, then the
+     * packs the user enabled globally in account data (MSC2545).
      *
      * Emotes are filtered to `usage: "emoticon"`; stickers are the same model
      * behind the other usage, not a second feed. Same-instance-per-room rule as

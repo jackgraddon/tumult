@@ -74,6 +74,9 @@ export const CLIENT_RULES: Readonly<Record<keyof ChatClient, BridgeRule>> = {
     updateRoomSettings: "deny",
     powerLevels: "deny",
     banned: "deny",
+    // Packs resolve through pinned rooms and parent spaces, so the snapshot
+    // names rooms beyond the one the plugin was invoked in.
+    imagePacks: "deny",
     // Profile and presence.
     setProfile: "deny",
     setOwnPresence: "deny",

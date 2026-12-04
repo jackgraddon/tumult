@@ -1,8 +1,9 @@
+<script setup lang="ts">
 import { onScopeDispose, ref, shallowRef, watch } from "vue";
 import type {
     AttachmentSendResult,
     ChatClient,
-    ImagePackView,
+    EmoteRef,
     MessageView,
     OutgoingAttachment,
     Subscribable,
@@ -38,7 +39,7 @@ const emit = defineEmits<{
  * `timeline()` throws before `start()` has built the feed. Catch it here and
  * render an explicit placeholder instead of letting the setup throw leave a
  * zombie vnode that crashes every later patch (`emitsOptions` of null). The
- * parent keys this component on its room ID, so the placeholder is
+ * parent keys this component on feed readiness, so the placeholder is
  * replaced by a real subscription once the client is up.
  */
 let source: Subscribable<MessageView[]> | null = null;
@@ -88,16 +89,10 @@ onScopeDispose(() => {
 // `powerLevels()` throws) so the menu simply offers no moderation items.
 const power = useRoomPower(props.client, () => props.roomId);
 
-// Retrieve the room's custom emoji packs.
-const packs = ref<ImagePackView[]>([]);
-if (props.client) {
-    props.client.imagePacks(props.roomId).then((p) => (packs.value = p));
-}
-
-// roomEventId -> reply count, for the "N replies" link on root rows. Thread
+// rootEventId -> reply count, for the "N replies" link on root rows. Thread
 // replies live in their thread, not this timeline, so without this a root
-// row gives no hint a conversation hangs off it. Subscribed laziely: capability
-// is only known once syncing, so the thread() throws before start().
+// row gives no hint a conversation hangs off it. Subscribed lazily: capability
+// is only known once syncing, and threads() throws before start().
 const threadReplies = shallowRef<ReadonlyMap<string, number>>(new Map());
 let threadSub: Subscription | null = null;
 watch(
@@ -173,8 +168,9 @@ function openThread(rootEventId: string): void {
     emit("open-thread", rootEventId);
 }
 
-// Inline reply target. Owned here (not the composer): the row sets it, the send clears it.
-// TimelineBody is keyed per room by TimelinePane, so a room switch can never carry a target across.
+// Inline reply target. Owned here (not the composer): the row sets it, the
+// send clears it. TimelineBody is keyed per room by TimelinePane, so a room
+// switch can never carry a target across.
 const replyTo = shallowRef<MessageView | null>(null);
 
 function startReply(message: MessageView): void {
@@ -185,7 +181,7 @@ function cancelReply(): void {
     replyTo.value = null;
 }
 
-async function onSend(body: string): Promise<void> {
+async function onSend(body: string, emotes: EmoteRef[] = []): Promise<void> {
     // Clear the context with the send attempt: the composer moves on, and a
     // failure still surfaces in-timeline via the `failed` flag.
     const target = replyTo.value;
@@ -193,12 +189,17 @@ async function onSend(body: string): Promise<void> {
     // Failure is already visible in-timeline via the `failed` flag; log
     // instead of leaving an unhandled rejection.
     try {
-        await props.client.send(props.roomId, body, target?.id);
+        await props.client.send(props.roomId, body, target?.id, emotes);
     } catch (error) {
         console.error("[tumult] send failed", error);
     }
 }
 
+/**
+ * The tray's send: the reply target travels with it like a text send. Errors
+ * are not caught here — the composer keeps failed files in its tray, which is
+ * the only surface an upload failure has (no echo exists before the upload).
+ */
 function sendAttachments(
     attachments: OutgoingAttachment[],
     caption: string,
@@ -235,10 +236,6 @@ function sendAttachments(
             :on-open-thread="threadsEnabled ? openThread : undefined"
             :on-reply="startReply"
             :thread-replies="threadReplies"
-            :packs="props.client.imagePacks(props.roomId)"
-            :on-send="onSend"
-            :send-attachments="sendAttachments"
-            :reply-to="replyTo"
         />
         <MessageComposer
             :room-id="props.roomId"

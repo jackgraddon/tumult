@@ -1,5 +1,8 @@
 import type { CompactEmoji, ShortcodesDataset } from "emojibase";
 
+import { canvasProbe } from "./support.ts";
+import type { EmojiSupportProbe } from "./support.ts";
+
 /**
  * The emoji dataset, loaded lazily.
  *
@@ -66,11 +69,8 @@ const GROUP_LABELS: Record<string, string> = {
 /** Emojibase group 2 is "component" (skin tones, hair) — never a grid cell. */
 const COMPONENT_GROUP = 2;
 
-/** The compact entry as the JSON actually stores it (`unicode` is untyped). */
-interface RawCompactEmoji extends CompactEmoji {
-    unicode?: string;
-    skins?: RawCompactEmoji[];
-}
+/** The compact entry as the JSON stores it. */
+type RawCompactEmoji = CompactEmoji;
 
 function shortcodesOf(dataset: ShortcodesDataset | undefined, hexcode: string): string[] {
     const value = dataset?.[hexcode];
@@ -91,15 +91,41 @@ function unique(values: readonly string[]): string[] {
     return [...new Set(values)];
 }
 
+/** Regional indicator A–Z (U+1F1E6–1F1FF) as 0–25, else null. */
+function indicatorIndex(hexcode: string): number | null {
+    const code = Number.parseInt(hexcode, 16);
+    return /^[0-9A-F]+$/i.test(hexcode) && code >= 0x1f1e6 && code <= 0x1f1ff ? code - 0x1f1e6 : null;
+}
+
+/** Where the regional indicators go: the Flags group, before its first flag. */
+interface FlagsSlot {
+    group: number;
+    firstOrder: number;
+}
+
 function toEntry(
     raw: RawCompactEmoji,
     github: ShortcodesDataset,
     iamcal: ShortcodesDataset,
     preset: ShortcodesDataset,
+    flags: FlagsSlot | null,
 ): EmojiEntry | null {
     const unicode = raw.unicode;
     if (!unicode) return null;
     if (raw.group === COMPONENT_GROUP) return null;
+    // emojibase leaves exactly one set ungrouped: the 26 regional indicator
+    // letters (🇦–🇿). People use them on their own (spelling words out in
+    // reactions), so — like Discord — they lead the Flags group, ordered A–Z
+    // just before the first flag. Anything else ungrouped is not pickable.
+    // (Defaulting the group to 0 used to put A–Z at the top of Smileys.)
+    let group = raw.group;
+    let order = raw.order;
+    if (group === undefined || order === undefined) {
+        const letter = indicatorIndex(raw.hexcode);
+        if (letter === null || flags === null) return null;
+        group = flags.group;
+        order = flags.firstOrder - 26 + letter;
+    }
     /**
      * Alias order is the picker's display order: the emojibase preset is
      * verbose (`thumbs_up`), GitHub is what Discord/Slack fingers type
@@ -123,8 +149,8 @@ function toEntry(
         label: raw.label,
         aliases,
         terms: unique(lowerAll([raw.label, ...(raw.tags ?? [])])),
-        group: raw.group ?? 0,
-        order: raw.order ?? 0,
+        group,
+        order,
         skins,
     };
 }
@@ -135,11 +161,24 @@ function buildData(
     iamcal: ShortcodesDataset,
     preset: ShortcodesDataset,
     groupKeys: Record<string, string>,
+    supported: EmojiSupportProbe | null = null,
 ): EmojiData {
+    const flagsGroup = Object.entries(groupKeys).find(([, key]) => key === "flags")?.[0];
+    let flags: FlagsSlot | null = null;
+    if (flagsGroup !== undefined) {
+        const group = Number(flagsGroup);
+        const orders = compact.filter((raw) => raw.group === group && raw.order !== undefined).map((raw) => raw.order!);
+        if (orders.length > 0) flags = { group, firstOrder: Math.min(...orders) };
+    }
     const entries: EmojiEntry[] = [];
     for (const raw of compact) {
-        const entry = toEntry(raw, github, iamcal, preset);
-        if (entry) entries.push(entry);
+        const entry = toEntry(raw, github, iamcal, preset, flags);
+        if (!entry) continue;
+        // Drop what the font would draw as a box; a toned variant it lacks
+        // falls back to the base character (see `tonedUnicode`).
+        if (supported && !supported(entry.unicode)) continue;
+        if (supported) entry.skins = entry.skins.map((skin) => (supported(skin) ? skin : entry.unicode));
+        entries.push(entry);
     }
     entries.sort((a, b) => a.order - b.order);
     const byShortcode = new Map<string, EmojiEntry>();
@@ -182,12 +221,15 @@ async function loadNow(): Promise<EmojiData> {
         import("emojibase-data/en/shortcodes/emojibase.json"),
         import("emojibase-data/meta/groups.json"),
     ]);
+    const entries = compact.default as RawCompactEmoji[];
+    const sample = entries.map((entry) => entry.unicode).join("");
     return buildData(
-        compact.default as RawCompactEmoji[],
+        entries,
         github.default,
         iamcal.default,
         preset.default,
         meta.default.groups,
+        await canvasProbe(sample),
     );
 }
 

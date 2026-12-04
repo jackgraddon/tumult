@@ -181,7 +181,11 @@
                 },
                 "prim-font-sans": {
                     "type": "string",
-                    "description": "UI font stack."
+                    "description": "UI text font stack, without emoji or a generic family (`font-sans` appends the emoji stack, which ends in one)."
+                },
+                "prim-font-emoji": {
+                    "type": "string",
+                    "description": "Emoji font stack: the bundled \"Tumult Emoji\" (Noto Color Emoji), system emoji fallbacks, then a generic family."
                 },
                 "prim-font-mono": {
                     "type": "string",
@@ -569,7 +573,11 @@
                 },
                 "font-sans": {
                     "type": "string",
-                    "description": "UI font."
+                    "description": "UI font. The built-in theme composes it as the text stack followed by `font-emoji`, so a theme that replaces it should end it with `var(--font-emoji)` to keep emoji."
+                },
+                "font-emoji": {
+                    "type": "string",
+                    "description": "Emoji font. Defaults to the bundled \"Tumult Emoji\" (Noto Color Emoji); name an installed family such as \"Apple Color Emoji\" to use it instead. Themes cannot load fonts, so keep a fallback after it."
                 },
                 "font-mono": {
                     "type": "string",
@@ -1277,7 +1285,15 @@
                 },
                 "emoji-picker-cell-size": {
                     "type": "string",
-                    "description": "One emoji cell's square side in the picker grid."
+                    "description": "Minimum side of one square emoji cell in the picker grid."
+                },
+                "emoji-picker-glyph-size": {
+                    "type": "string",
+                    "description": "Size of one emoji (or custom emote) inside a picker cell."
+                },
+                "emoji-picker-preview-size": {
+                    "type": "string",
+                    "description": "Size of the highlighted emoji in the picker's preview footer."
                 },
                 "emoji-suggestion-max-height": {
                     "type": "string",
@@ -1450,7 +1466,11 @@
                     },
                     "prim-font-sans": {
                         "type": "string",
-                        "description": "UI font stack."
+                        "description": "UI text font stack, without emoji or a generic family (`font-sans` appends the emoji stack, which ends in one)."
+                    },
+                    "prim-font-emoji": {
+                        "type": "string",
+                        "description": "Emoji font stack: the bundled \"Tumult Emoji\" (Noto Color Emoji), system emoji fallbacks, then a generic family."
                     },
                     "prim-font-mono": {
                         "type": "string",
@@ -1838,7 +1858,11 @@
                     },
                     "font-sans": {
                         "type": "string",
-                        "description": "UI font."
+                        "description": "UI font. The built-in theme composes it as the text stack followed by `font-emoji`, so a theme that replaces it should end it with `var(--font-emoji)` to keep emoji."
+                    },
+                    "font-emoji": {
+                        "type": "string",
+                        "description": "Emoji font. Defaults to the bundled \"Tumult Emoji\" (Noto Color Emoji); name an installed family such as \"Apple Color Emoji\" to use it instead. Themes cannot load fonts, so keep a fallback after it."
                     },
                     "font-mono": {
                         "type": "string",
@@ -2546,7 +2570,15 @@
                     },
                     "emoji-picker-cell-size": {
                         "type": "string",
-                        "description": "One emoji cell's square side in the picker grid."
+                        "description": "Minimum side of one square emoji cell in the picker grid."
+                    },
+                    "emoji-picker-glyph-size": {
+                        "type": "string",
+                        "description": "Size of one emoji (or custom emote) inside a picker cell."
+                    },
+                    "emoji-picker-preview-size": {
+                        "type": "string",
+                        "description": "Size of the highlighted emoji in the picker's preview footer."
                     },
                     "emoji-suggestion-max-height": {
                         "type": "string",
@@ -2720,7 +2752,11 @@
                     },
                     "prim-font-sans": {
                         "type": "string",
-                        "description": "UI font stack."
+                        "description": "UI text font stack, without emoji or a generic family (`font-sans` appends the emoji stack, which ends in one)."
+                    },
+                    "prim-font-emoji": {
+                        "type": "string",
+                        "description": "Emoji font stack: the bundled \"Tumult Emoji\" (Noto Color Emoji), system emoji fallbacks, then a generic family."
                     },
                     "prim-font-mono": {
                         "type": "string",
@@ -3108,7 +3144,11 @@
                     },
                     "font-sans": {
                         "type": "string",
-                        "description": "UI font."
+                        "description": "UI font. The built-in theme composes it as the text stack followed by `font-emoji`, so a theme that replaces it should end it with `var(--font-emoji)` to keep emoji."
+                    },
+                    "font-emoji": {
+                        "type": "string",
+                        "description": "Emoji font. Defaults to the bundled \"Tumult Emoji\" (Noto Color Emoji); name an installed family such as \"Apple Color Emoji\" to use it instead. Themes cannot load fonts, so keep a fallback after it."
                     },
                     "font-mono": {
                         "type": "string",
@@ -3816,7 +3856,15 @@
                     },
                     "emoji-picker-cell-size": {
                         "type": "string",
-                        "description": "One emoji cell's square side in the picker grid."
+                        "description": "Minimum side of one square emoji cell in the picker grid."
+                    },
+                    "emoji-picker-glyph-size": {
+                        "type": "string",
+                        "description": "Size of one emoji (or custom emote) inside a picker cell."
+                    },
+                    "emoji-picker-preview-size": {
+                        "type": "string",
+                        "description": "Size of the highlighted emoji in the picker's preview footer."
                     },
                     "emoji-suggestion-max-height": {
                         "type": "string",

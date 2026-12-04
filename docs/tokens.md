@@ -11,7 +11,7 @@ the token — an installed theme is a sparse overlay on this document (see
 references rather than colours: overriding the primitive they point at moves
 everything built on it.
 
-**315 tokens** — 92 primitives, 110 semantic, 113 component.
+**319 tokens** — 93 primitives, 111 semantic, 115 component.
 
 ## Primitives
 
@@ -56,7 +56,8 @@ everything built on it.
 | `--prim-radius-md` | radius | `0.5rem` | Default radius. |
 | `--prim-radius-lg` | radius | `0.625rem` | Large radius. |
 | `--prim-radius-full` | radius | `9999px` | Pills / avatars. |
-| `--prim-font-sans` | typography | `Figtree, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, "Tumult Emoji", "Noto Color Emoji", sans-serif` | UI font stack. |
+| `--prim-font-sans` | typography | `Figtree, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial` | UI text font stack, without emoji or a generic family (`font-sans` appends the emoji stack, which ends in one). |
+| `--prim-font-emoji` | typography | `"Tumult Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif` | Emoji font stack: the bundled "Tumult Emoji" (Noto Color Emoji), system emoji fallbacks, then a generic family. |
 | `--prim-font-mono` | typography | `ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace` | Mono stack. |
 | `--prim-text-2xs` | typography | `0.5625rem` | 9px. |
 | `--prim-text-xs` | typography | `0.75rem` | 12px. |
@@ -158,7 +159,8 @@ everything built on it.
 | `--radius-md` | radius | `var(--prim-radius-md)` | Semantic radius md. |
 | `--radius-lg` | radius | `var(--prim-radius-lg)` | Semantic radius lg. |
 | `--radius-full` | radius | `var(--prim-radius-full)` | Semantic radius full. |
-| `--font-sans` | typography | `var(--prim-font-sans)` | UI font. |
+| `--font-sans` | typography | `var(--prim-font-sans), var(--font-emoji)` | UI font. The built-in theme composes it as the text stack followed by `font-emoji`, so a theme that replaces it should end it with `var(--font-emoji)` to keep emoji. |
+| `--font-emoji` | typography | `var(--prim-font-emoji)` | Emoji font. Defaults to the bundled "Tumult Emoji" (Noto Color Emoji); name an installed family such as "Apple Color Emoji" to use it instead. Themes cannot load fonts, so keep a fallback after it. |
 | `--font-mono` | typography | `var(--prim-font-mono)` | Mono font. |
 | `--text-2xs` | typography | `var(--prim-text-2xs)` | 9px. |
 | `--text-xs` | typography | `var(--prim-text-xs)` | 12px. |
@@ -338,7 +340,9 @@ everything built on it.
 | `--banner-action-hover` | color | `var(--surface-hover-contrast)` | Banner action hover. |
 | `--picker-results-max-height` | size | `12rem` | User picker results height. |
 | `--emoji-inline-size` | size | `22px` | Side of one custom emote rendered inline in a message (MSC2545). |
-| `--emoji-picker-width` | layout | `320px` | Emoji picker panel width. |
-| `--emoji-picker-height` | size | `380px` | Emoji picker panel height. |
-| `--emoji-picker-cell-size` | size | `32px` | One emoji cell's square side in the picker grid. |
+| `--emoji-picker-width` | layout | `368px` | Emoji picker panel width. |
+| `--emoji-picker-height` | size | `440px` | Emoji picker panel height. |
+| `--emoji-picker-cell-size` | size | `40px` | Minimum side of one square emoji cell in the picker grid. |
+| `--emoji-picker-glyph-size` | size | `1.625rem` | Size of one emoji (or custom emote) inside a picker cell. |
+| `--emoji-picker-preview-size` | size | `2rem` | Size of the highlighted emoji in the picker's preview footer. |
 | `--emoji-suggestion-max-height` | size | `14rem` | Height cap of the composer's inline shortcode suggestions. |

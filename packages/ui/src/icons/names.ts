@@ -53,6 +53,17 @@ export const BUILTIN_ICON_NAMES = [
     "video",
     "video-off",
     "volume-off",
+    "sticker-emoji",
+    "emoticon-outline",
+    "hand-wave-outline",
+    "paw",
+    "food-apple-outline",
+    "car",
+    "soccer",
+    "lightbulb-outline",
+    "heart-outline",
+    "flag-outline",
+    "clock-outline",
 ] as const;
 
 export type BuiltinIconName = (typeof BUILTIN_ICON_NAMES)[number];

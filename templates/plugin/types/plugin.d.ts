@@ -33,7 +33,7 @@ import { Component, ComputedRef, InjectionKey, Ref } from 'vue';
  * against this at install (see `@tumult/ui`'s `checkManifestCompatibility`),
  * so it must stay a value module: nothing in it may import the SDK.
  */
-export declare const CONTRACT_VERSION = "1.10.0";
+export declare const CONTRACT_VERSION = "1.11.0";
 /** Cancels a subscription created by {@link Subscribable.subscribe}. */
 export interface Subscription {
 	unsubscribe(): void;
@@ -147,6 +147,39 @@ export interface ReactionView {
 	emoji: string;
 	count: number;
 	ownReacted: boolean;
+}
+type ImagePackUsage = "emoticon" | "sticker";
+interface ImageEmoteView {
+	/** Shortcode without colons, e.g. `blobcat`. Grammar: `[a-zA-Z0-9_+-]+`. */
+	shortcode: string;
+	/** `mxc://` URI of the image. */
+	url: string;
+	/** Human label from the pack; falls back to the shortcode. */
+	body: string;
+	usage: ImagePackUsage;
+	/** Display name of the pack this came from. */
+	packName: string;
+}
+interface ImagePackView {
+	/** Room that DECLARES the pack (not the room it was resolved for). */
+	roomId: string;
+	/** Pack display name, falling back to the declaring room's name or id. */
+	displayName: string;
+	/**
+	 * How this pack reached the room: the room's own pack, one the user
+	 * enabled globally, or one inherited through the space hierarchy.
+	 */
+	source: "global" | "room" | "space";
+	/** Pack avatar as `mxc://`, when it declares one. */
+	avatarUrl: string | null;
+	emotes: ImageEmoteView[];
+}
+interface EmoteRef {
+	shortcode: string;
+	/** `mxc://` URI. */
+	url: string;
+	/** Label used as the image `alt`; falls back to the shortcode. */
+	body: string;
 }
 /**
  * One page of server-side room search results.
@@ -678,11 +711,26 @@ export interface ChatClient {
 	 */
 	loadMore(roomId: string): Promise<boolean>;
 	/**
+	 * Resolved custom-emoji packs for one room, nearest source first: the
+	 * room's own packs, packs inherited through its space hierarchy, then the
+	 * packs the user enabled globally in account data (MSC2545).
+	 *
+	 * Emotes are filtered to `usage: "emoticon"`; stickers are the same model
+	 * behind the other usage, not a second feed. Same-instance-per-room rule as
+	 * `timeline()`: two panes on one room share one snapshot.
+	 */
+	imagePacks(roomId: string): Subscribable<ImagePackView[]>;
+	/**
 	 * Send one plaintext message. `replyToEventId`, when given, makes it a
 	 * rich reply: `m.relates_to.m.in_reply_to` on the wire plus a `> `-quoted
 	 * fallback body for clients that don't understand relations.
+	 *
+	 * `emotes` are the custom emotes the user picked; matching `:shortcode:`
+	 * tokens become MSC2545 `<img data-mx-emoticon>` elements in
+	 * `formatted_body` while `body` keeps the plain shortcode text. Empty means
+	 * plain text, exactly as before.
 	 */
-	send(roomId: string, body: string, replyToEventId?: string): Promise<void>;
+	send(roomId: string, body: string, replyToEventId?: string, emotes?: readonly EmoteRef[]): Promise<void>;
 	/**
 	 * Retry a failed send — the pending event the SDK left in `NOT_SENT`.
 	 * Resolves once the re-sent request settles; the map still surfaces a
@@ -724,8 +772,12 @@ export interface ChatClient {
 	/**
 	 * Replace our message's body via `m.replace`. Only our own messages can
 	 * be edited; the feed applies the latest edit from the sender.
+	 *
+	 * `emotes` behaves as in `send()`. When omitted, the emotes already in the
+	 * original message are recovered from its `formatted_body`, so editing a
+	 * message cannot silently downgrade its custom emotes to text.
 	 */
-	edit(roomId: string, targetEventId: string, newBody: string): Promise<void>;
+	edit(roomId: string, targetEventId: string, newBody: string, emotes?: readonly EmoteRef[]): Promise<void>;
 	/**
 	 * Send or clear our typing notification. `isTyping: false` clears it.
 	 * The server auto-expires after ~20s; callers should re-send or clear
