@@ -15,6 +15,7 @@ import { inject, ref, shallowRef, type InjectionKey, type Ref, type ShallowRef }
 import type { ChatClient, OwnActivityView, OwnPresenceState, Subscription } from "@tumult/core";
 
 import { watchIdle } from "./idle.ts";
+import { parseStatusExpiry, type StoredStatusExpiry } from "./statusExpiry.ts";
 import type { Disposable, NativeActivityFeed } from "../plugins/types.ts";
 import {
     ACTIVITY_FIELD_KEY,
@@ -34,6 +35,7 @@ export type ActivitySource = "none" | "manual" | "native";
 
 const DRAFT_KEY = "cc.jackg.tumult.activity.draft";
 const PREFS_KEY = "cc.jackg.tumult.activity.prefs";
+const STATUS_EXPIRY_KEY = "cc.jackg.tumult.status.expiry";
 
 interface Prefs {
     mirror: boolean;
@@ -120,6 +122,8 @@ export class ActivityController {
     private lastMirrored: string | null = null;
     private prefs: Prefs = { mirror: true, lastMirrored: null };
     private heartbeat: ReturnType<typeof setInterval> | null = null;
+    private statusExpiry: StoredStatusExpiry | null = null;
+    private statusTimer: ReturnType<typeof setTimeout> | null = null;
     /** The native feed has delivered its first value (producer present or not). */
     private nativeSettled = false;
     /** A write skipped the field because support was unknown; retry once it answers. */
@@ -236,6 +240,12 @@ export class ActivityController {
         this.subscriptions.push(() => connection.unsubscribe());
         void this.ensureSupport(generation, userId);
 
+        this.statusExpiry = parseStatusExpiry(readJson(this.userKey + STATUS_EXPIRY_KEY));
+        this.subscriptions.push(() => this.cancelStatusTimer());
+        const expiryWatch = this.client.ownPresence.subscribe(() => this.checkStatusExpiry(generation, userId));
+        this.subscriptions.push(() => expiryWatch.unsubscribe());
+        this.checkStatusExpiry(generation, userId);
+
         const presence = this.client.ownPresence.subscribe(() => {
             const message = this.client.ownPresence.get()?.statusMessage ?? "";
             // Our own setOwnPresence() publishes synchronously. Ignore that
@@ -247,6 +257,54 @@ export class ActivityController {
             writeJson(this.userKey + PREFS_KEY, this.prefs);
         });
         this.subscriptions.push(() => presence.unsubscribe());
+    }
+
+    /** Remember (or forget, with `null`) when the status message just saved should clear. */
+    public setStatusExpiry(message: string, expiresAt: number | null): void {
+        this.statusExpiry = expiresAt === null || message === "" ? null : { message, expiresAt };
+        writeJson(this.userKey + STATUS_EXPIRY_KEY, this.statusExpiry);
+        if (this.userId) this.checkStatusExpiry(this.generation, this.userId);
+    }
+
+    private cancelStatusTimer(): void {
+        if (this.statusTimer !== null) clearTimeout(this.statusTimer);
+        this.statusTimer = null;
+    }
+
+    /**
+     * Drop the expiry when the status is no longer the one it was set for,
+     * clear the status once it has passed, otherwise arm a timer. Waits for
+     * the first presence answer: an unknown status is never cleared blind.
+     */
+    private checkStatusExpiry(generation: number, userId: string): void {
+        this.cancelStatusTimer();
+        const expiry = this.statusExpiry;
+        const presence = this.client.ownPresence.get();
+        if (!expiry || !presence || this.stale(generation, userId)) return;
+        if ((presence.statusMessage ?? "") !== expiry.message) {
+            this.statusExpiry = null;
+            writeJson(this.userKey + STATUS_EXPIRY_KEY, null);
+            return;
+        }
+        const wait = expiry.expiresAt - Date.now();
+        const fire = (): void => {
+            this.statusTimer = null;
+            this.statusExpiry = null;
+            writeJson(this.userKey + STATUS_EXPIRY_KEY, null);
+            const latest = this.client.ownPresence.get();
+            if (this.stale(generation, userId) || !latest || (latest.statusMessage ?? "") !== expiry.message) return;
+            this.pendingMirror = null;
+            void this.client
+                .setOwnPresence(latest.presence as OwnPresenceState, undefined)
+                .catch((error: unknown) => {
+                    this.error.value = reportError(error, "Couldn't clear your status");
+                })
+                .finally(() => {
+                    if (this.pendingMirror === null) this.pendingMirror = undefined;
+                });
+        };
+        if (wait <= 0) fire();
+        else this.statusTimer = setTimeout(fire, Math.min(wait, 2 ** 31 - 1));
     }
 
     private stopHeartbeat(): void {
@@ -421,6 +479,8 @@ export class ActivityController {
         this.generation += 1;
         this.stopped = true;
         this.stopHeartbeat();
+        this.cancelStatusTimer();
+        this.statusExpiry = null;
         for (const dispose of this.subscriptions) dispose();
         this.subscriptions = [];
         this.profileSubscription?.unsubscribe();

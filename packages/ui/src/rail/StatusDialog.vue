@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { reportError } from "@tumult/core/errors";
-import { ref, watch } from "vue";
+import { inject, ref, watch } from "vue";
 import type { ChatClient, OwnPresenceState } from "@tumult/core";
 
 import RoomDialog from "../rooms/RoomDialog.vue";
+import { ActivityControllerKey } from "../activity/controller.ts";
+import { CLEAR_AFTER_OPTIONS, expiryFor, type ClearAfter } from "../activity/statusExpiry.ts";
 import { useSubscribable } from "../subscribable.ts";
 
 const props = defineProps<{
@@ -17,6 +19,8 @@ const emit = defineEmits<{
 
 const ownPresence = useSubscribable(props.client.ownPresence);
 
+const activity = inject(ActivityControllerKey, null);
+const clearAfter = ref<ClearAfter>("never");
 const presence = ref<OwnPresenceState>("online");
 const message = ref("");
 const busy = ref(false);
@@ -31,6 +35,7 @@ watch(
         if (!isOpen) return;
         presence.value = ownPresence.value?.presence ?? "online";
         message.value = ownPresence.value?.statusMessage ?? "";
+        clearAfter.value = "never";
         busy.value = false;
         error.value = "";
     },
@@ -46,6 +51,7 @@ function submit(): void {
     props.client
         .setOwnPresence(presence.value, text === "" ? undefined : text)
         .then(() => {
+            activity?.setStatusExpiry(text, text === "" ? null : expiryFor(clearAfter.value));
             emit("close");
         })
         .catch((cause: unknown) => {
@@ -95,6 +101,14 @@ function submit(): void {
                 placeholder="What are you up to?"
             />
             <p class="tumult-dialog-hint">Leave empty to clear your status.</p>
+        </div>
+        <div class="tumult-dialog-field">
+            <label class="tumult-dialog-label" for="tumult-status-clear-after">Clear after</label>
+            <select id="tumult-status-clear-after" v-model="clearAfter" class="tumult-dialog-input">
+                <option v-for="option in CLEAR_AFTER_OPTIONS" :key="option.id" :value="option.id">
+                    {{ option.label }}
+                </option>
+            </select>
         </div>
     </RoomDialog>
 </template>

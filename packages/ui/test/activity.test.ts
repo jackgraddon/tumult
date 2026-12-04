@@ -564,6 +564,23 @@ describe("ActivityController precedence", () => {
         controller.stop();
     });
 
+    it("clears the status message when its clear-after passes, and not a different one", async () => {
+        const h = harness();
+        h.presence.set({ presence: "online", statusMessage: "In a meeting" });
+        const controller = new ActivityController(h.client, h.native);
+        await controller.start("@alice-a:example.com");
+        controller.setStatusExpiry("In a meeting", Date.now() - 1);
+        await tick();
+        assert.equal(h.presence.get()?.statusMessage, undefined, "an expired status is cleared");
+        assert.equal(h.presenceWrites.at(-1), undefined);
+
+        h.presence.set({ presence: "online", statusMessage: "Other" });
+        controller.setStatusExpiry("In a meeting", Date.now() - 1);
+        await tick();
+        assert.equal(h.presence.get()?.statusMessage, "Other", "a status changed since is left alone");
+        controller.stop();
+    });
+
     it("retries an account-data write queued before startClient()", async () => {
         const h = harness();
         h.connection.set("starting");
