@@ -2917,6 +2917,67 @@ describe("browser smoke test (fake client)", () => {
         assert.ok(box && Math.abs(box.width - box.height) < 1, `a sticker is drawn in a square box, got ${JSON.stringify(box)}`);
     });
 
+    /** A 1×1 PNG: an upload the pack editor accepts, named for its shortcode. */
+    function packImage(name: string): { name: string; mimeType: string; buffer: Buffer } {
+        const png =
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+        return { name, mimeType: "image/png", buffer: Buffer.from(png, "base64") };
+    }
+
+    /** Type a partial shortcode and expect the composer to suggest the full one. */
+    async function expectSuggestion(partial: string, shortcode: string): Promise<void> {
+        const input = page.locator(".tumult-composer-input");
+        await input.fill(partial);
+        await page.locator(`.tumult-emoji-suggestion[data-shortcode="${shortcode}"]`).waitFor({ timeout: 5_000 });
+        await input.fill("");
+    }
+
+    it("adds an uploaded image to the personal pack and offers it in the composer", async () => {
+        await openSettingsPage("Emoji");
+        const personal = page.getByTestId("personal-pack");
+        await personal.waitFor({ timeout: 5_000 });
+        // The shortcode comes from the file name.
+        await personal.locator(".tumult-packs-file").setInputFiles(packImage("smoke_cat.png"));
+        const code = personal.getByRole("textbox", { name: /^Shortcode for image/ }).last();
+        await page.waitForFunction(
+            () => [...document.querySelectorAll<HTMLInputElement>(".tumult-packs-code-input")].some((i) => i.value === "smoke_cat"),
+            undefined,
+            { timeout: 5_000 },
+        );
+        assert.equal(await code.inputValue(), "smoke_cat");
+        await personal.getByRole("button", { name: "Save changes" }).click();
+        // Saved: the draft matches the feed again, so the actions go away.
+        await personal.getByRole("button", { name: "Save changes" }).waitFor({ state: "detached", timeout: 5_000 });
+        await page.keyboard.press("Escape");
+        await page.locator(".tumult-settings").waitFor({ state: "detached", timeout: 5_000 });
+
+        await expectSuggestion(":smoke_c", "smoke_cat");
+    });
+
+    it("creates a room emoji pack from room settings and offers it in that room", async () => {
+        await page.locator("a.tumult-guild-item:not([data-pinned])").first().click();
+        await page.locator(".tumult-room-item").first().click();
+        await page.getByRole("button", { name: "Room settings" }).click();
+        await page.getByRole("dialog", { name: "Room settings" }).waitFor({ timeout: 10_000 });
+        await page.getByRole("button", { name: "Manage emoji…" }).click();
+
+        const editor = page.locator(".tumult-packs-body");
+        await editor.waitFor({ timeout: 5_000 });
+        // An empty room offers "New pack" in its empty state; one with packs, under the list.
+        await editor.getByRole("button", { name: "New pack" }).first().click();
+        await editor.getByLabel("Pack name").fill("Smoke pack");
+        await editor.locator(".tumult-packs-file").setInputFiles(packImage("room_wave.png"));
+        await editor.locator(".tumult-packs-tile").first().waitFor({ timeout: 5_000 });
+        await page.getByRole("button", { name: "Create pack" }).click();
+        // The saved pack joins the list under its name, no longer "Not saved".
+        await editor.locator(".tumult-packs-item", { hasText: "Smoke pack" }).filter({ hasNotText: "Not saved" }).waitFor({ timeout: 5_000 });
+        await page.getByRole("button", { name: "Done" }).click();
+        await editor.waitFor({ state: "detached", timeout: 5_000 });
+        if (await page.getByRole("dialog", { name: "Room settings" }).isVisible()) await page.keyboard.press("Escape");
+
+        await expectSuggestion(":room_wa", "room_wave");
+    });
+
     it("reacts and inspects a message through the menu", async () => {
         // Submenu: nested one level, opened by hover like a user would.
         await openMessageMenu("react to this");
