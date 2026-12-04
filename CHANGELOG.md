@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.4.12](https://github.com/jackgraddon/tumult/compare/v0.4.11...v0.4.12) (2026-12-04)
+
+
+### Features
+
+* **presence:** auto-idle after 10 minutes of inactivity ([fd4fed4](https://github.com/jackgraddon/tumult/commit/fd4fed4233236769c20a3a0ed8cccdaf3992dd6f))
+* **presence:** offline on desktop quit, Invisible label, Do Not Disturb ([8c91526](https://github.com/jackgraddon/tumult/commit/8c91526cabf9921a61ac1353c257055a4cdcfa8d))
+* **status:** clear-after for the status message ([2fb1962](https://github.com/jackgraddon/tumult/commit/2fb1962daca7101201b00ad95c53224c066fe42b))
+
+
+### Bug Fixes
+
+* **activity:** hide a finished timed activity left by an older client ([b363f61](https://github.com/jackgraddon/tumult/commit/b363f6182cafc66593d73fe42ff8884317a67e94))
+* **emoji:** bind the pack draft as a model; regenerate plugin types ([26aa9fd](https://github.com/jackgraddon/tumult/commit/26aa9fd7300898a5fb735bebee464d36335bcf0e))
+* **ui:** give a never-seen deep-linked room a grace before resetting the selection ([77c7548](https://github.com/jackgraddon/tumult/commit/77c7548893e95ab092bfee13968d113abd7d687c))
+
 ### [0.4.11](https://github.com/jackgraddon/tumult/compare/v0.4.10...v0.4.11) (2026-12-04)
 
 
