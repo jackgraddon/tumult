@@ -313,15 +313,15 @@ describe("VoiceManager.join", () => {
         media.change({
             connection: "connected",
             participants: [
-                { identity: "@me:localhost:DEV", speaking: false, muted: false, camera: false, screen: false, screenAudio: false },
-                { identity: "@bob:example.com:XYZ", speaking: true, muted: true, camera: false, screen: false, screenAudio: false },
+                { identity: "@me:localhost:DEV", speaking: false, muted: false, camera: false, screen: false, screenAudio: false, undecryptable: false },
+                { identity: "@bob:example.com:XYZ", speaking: true, muted: true, camera: false, screen: false, screenAudio: false, undecryptable: false },
             ],
         });
         const view = feed.get();
         assert.equal(view?.state, "connected");
         assert.deepEqual(view?.participants, [
-            { userId: "@me:localhost", deviceId: "DEV", speaking: false, muted: false, camera: false, screen: false, screenAudio: false },
-            { userId: "@bob:example.com", deviceId: "XYZ", speaking: true, muted: true, camera: false, screen: false, screenAudio: false },
+            { userId: "@me:localhost", deviceId: "DEV", speaking: false, muted: false, camera: false, screen: false, screenAudio: false, undecryptable: false },
+            { userId: "@bob:example.com", deviceId: "XYZ", speaking: true, muted: true, camera: false, screen: false, screenAudio: false, undecryptable: false },
         ]);
         media.change({ ...media.snap, connection: "reconnecting" });
         assert.equal(feed.get()?.state, "reconnecting");
@@ -674,8 +674,8 @@ describe("VoiceManager video", () => {
         media.change({
             connection: "connected",
             participants: [
-                { identity: "@me:localhost:DEV", speaking: false, muted: false, camera: false, screen: true, screenAudio: false },
-                { identity: "@bob:example.com:XYZ", speaking: false, muted: false, camera: true, screen: false, screenAudio: false },
+                { identity: "@me:localhost:DEV", speaking: false, muted: false, camera: false, screen: true, screenAudio: false, undecryptable: false },
+                { identity: "@bob:example.com:XYZ", speaking: false, muted: false, camera: true, screen: false, screenAudio: false, undecryptable: false },
             ],
         });
         assert.equal(feed.get()?.screen, true, "a share the browser ended would flip this back off");
@@ -688,11 +688,24 @@ describe("VoiceManager video", () => {
         media.change({
             connection: "connected",
             participants: [
-                { identity: "@me:localhost:DEV", speaking: false, muted: false, camera: false, screen: true, screenAudio: false },
-                { identity: "@bob:example.com:XYZ", speaking: false, muted: false, camera: false, screen: true, screenAudio: true },
+                { identity: "@me:localhost:DEV", speaking: false, muted: false, camera: false, screen: true, screenAudio: false, undecryptable: false },
+                { identity: "@bob:example.com:XYZ", speaking: false, muted: false, camera: false, screen: true, screenAudio: true, undecryptable: false },
             ],
         });
         assert.deepEqual(feed.get()?.participants.map((p) => p.screenAudio), [false, true]);
+    });
+
+    it("reports a participant whose frames cannot be decrypted, so the UI can say why their media is blank", async () => {
+        const { manager, media, feed } = setup();
+        await manager.join(ROOM);
+        media.change({
+            connection: "connected",
+            participants: [
+                { identity: "@me:localhost:DEV", speaking: false, muted: false, camera: true, screen: false, screenAudio: false, undecryptable: false },
+                { identity: "@bob:example.com:XYZ", speaking: false, muted: false, camera: true, screen: false, screenAudio: false, undecryptable: true },
+            ],
+        });
+        assert.deepEqual(feed.get()?.participants.map((p) => p.undecryptable), [false, true]);
     });
 
     it("attaches a participant's track by LiveKit identity, and is inert outside a session", async () => {
@@ -742,9 +755,9 @@ describe("VoiceManager controls", () => {
         media.change({
             connection: "connected",
             participants: [
-                { identity: "@bob:x:A", speaking: false, muted: false, camera: false, screen: false, screenAudio: false },
-                { identity: "@bob:x:B", speaking: false, muted: false, camera: false, screen: false, screenAudio: false },
-                { identity: "@eve:x:C", speaking: false, muted: false, camera: false, screen: false, screenAudio: false },
+                { identity: "@bob:x:A", speaking: false, muted: false, camera: false, screen: false, screenAudio: false, undecryptable: false },
+                { identity: "@bob:x:B", speaking: false, muted: false, camera: false, screen: false, screenAudio: false, undecryptable: false },
+                { identity: "@eve:x:C", speaking: false, muted: false, camera: false, screen: false, screenAudio: false, undecryptable: false },
             ],
         });
         manager.setUserVolume("@bob:x", 5);

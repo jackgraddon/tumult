@@ -52,6 +52,8 @@ export interface MediaParticipant {
     screen: boolean;
     /** A screen share's audio track exists and is not muted. */
     screenAudio: boolean;
+    /** Frames from this remote participant fail to decrypt (no key, or a wrong one). */
+    undecryptable: boolean;
 }
 
 export interface MediaSnapshot {
@@ -122,6 +124,10 @@ export async function createLiveKitMedia(options: LiveKitMediaOptions): Promise<
     // screen-share audio track at once, and dropping one must not drop the other.
     const elements = new Map<string, { identity: string; element: HTMLMediaElement }>();
     let connection: MediaConnection = "connecting";
+    // Remote identities whose frames failed to decrypt. LiveKit reports a failure
+    // but never a recovery, so a flag is cleared when a key for that identity
+    // arrives (setKey), and comes straight back if frames still fail.
+    const undecryptable = new Set<string>();
 
     const applyAudio = (identity?: string): void => {
         for (const entry of elements.values()) {
@@ -158,6 +164,24 @@ export async function createLiveKitMedia(options: LiveKitMediaOptions): Promise<
         track.detach();
         elements.delete(track.sid ?? "");
     });
+    room.on(lk.RoomEvent.EncryptionError, (error: Error, participant?: { identity: string }) => {
+        const failure = error as { reason?: number; participantIdentity?: string };
+        const identity = participant?.identity ?? failure.participantIdentity;
+        // An internal failure says nothing about the key; our own frames are not
+        // something another participant's missing key explains.
+        if (!identity || identity === room.localParticipant.identity) return;
+        if (failure.reason === lk.CryptorErrorReason.InternalError) {
+            console.error("[tumult] call encryption failed", error);
+            return;
+        }
+        if (undecryptable.has(identity)) return;
+        undecryptable.add(identity);
+        console.warn(`[tumult] cannot decrypt ${identity}'s media: ${error.message}`);
+        notify();
+    });
+    room.on(lk.RoomEvent.ParticipantDisconnected, (participant: RemoteParticipant) => {
+        undecryptable.delete(participant.identity);
+    });
     room.on(lk.RoomEvent.ConnectionStateChanged, (state) => {
         connection =
             state === lk.ConnectionState.Connected
@@ -183,6 +207,7 @@ export async function createLiveKitMedia(options: LiveKitMediaOptions): Promise<
             void room.disconnect();
             listeners.clear();
             elements.clear();
+            undecryptable.clear();
         },
         async setProcessing(settings) {
             // LiveKit reads these when it next captures; it also reads them for a
@@ -244,7 +269,10 @@ export async function createLiveKitMedia(options: LiveKitMediaOptions): Promise<
                 track.detach(element);
             };
         },
-        setKey: (identity, index, key) => keyProvider.setRaw(identity, index, key),
+        async setKey(identity, index, key) {
+            await keyProvider.setRaw(identity, index, key);
+            if (undecryptable.delete(identity)) notify();
+        },
         setDeafened(next) {
             deafened = next;
             applyAudio();
@@ -262,6 +290,7 @@ export async function createLiveKitMedia(options: LiveKitMediaOptions): Promise<
                 camera: live(p, lk.Track.Source.Camera),
                 screen: live(p, lk.Track.Source.ScreenShare),
                 screenAudio: live(p, lk.Track.Source.ScreenShareAudio),
+                undecryptable: undecryptable.has(p.identity),
             });
             const participants: MediaParticipant[] = [describe(local), ...[...room.remoteParticipants.values()].map(describe)];
             return { connection, participants };
