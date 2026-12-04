@@ -8,6 +8,7 @@ import {
     useMediaDownloadResolver,
     useMediaResolver,
 } from "../../media.ts";
+import { useImageViewer } from "../../media/imageViewer.ts";
 import { mediaText } from "./mediaText.ts";
 
 const props = defineProps<{ message: MessageView }>();
@@ -15,6 +16,7 @@ const props = defineProps<{ message: MessageView }>();
 const resolveThumbnail = useMediaResolver();
 const resolveDownload = useMediaDownloadResolver();
 const resolveEncrypted = useEncryptedMediaResolver();
+const viewer = useImageViewer();
 
 type MediaKind = "image" | "video" | "audio" | "file";
 type ResolveStatus = "idle" | "loading" | "ready" | "failed";
@@ -139,6 +141,11 @@ watch([() => props.message.content["url"], encryptedFile], load, { immediate: tr
                 :data-dims="dims ? 'true' : undefined"
                 :style="reservation"
                 loading="lazy"
+                :role="viewer ? 'button' : undefined"
+                :tabindex="viewer ? 0 : undefined"
+                @click="viewer?.open(message)"
+                @keydown.enter.prevent="viewer?.open(message)"
+                @keydown.space.prevent="viewer?.open(message)"
             />
             <div v-else-if="status === 'failed'" class="tumult-media-message-failed">
                 <span class="tumult-media-message-note">{{ label }} unavailable</span>
@@ -221,6 +228,14 @@ watch([() => props.message.content["url"], encryptedFile], load, { immediate: tr
  * may not name a literal pixel length (the theme's token-completeness gate
  * scans these blocks, comments included).
  */
+/* A pointer and a focus ring only: neither can change the box, so the
+   virtualized row keeps its measured height when the image becomes clickable. */
+.tumult-media-message-image[role="button"] {
+    cursor: zoom-in;
+}
+.tumult-media-message-image[role="button"]:focus-visible {
+    outline: var(--focus-ring-outline) solid var(--focus-ring-color);
+}
 .tumult-media-message-image[data-dims] {
     width: min(
         var(--media-intrinsic-w),

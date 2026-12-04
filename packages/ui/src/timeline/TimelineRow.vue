@@ -24,6 +24,7 @@ import {
 import type { ImagePackView, MessageView, ReactionView, RoomPowerLevelsView } from "@tumult/core";
 
 import { copyOrLog } from "../clipboard.ts";
+import { useImageViewer } from "../media/imageViewer.ts";
 import { buildMessageMenu } from "./messageMenu.ts";
 import type { MessageMenuAction } from "./messageMenu.ts";
 import { useTimelineRegistry } from "./registry.ts";
@@ -154,6 +155,7 @@ const hasActions = computed(
  * The context menu, as data: "who may do what" lives in `messageMenu.ts`, so
  * this row only maps an item's id back to the handler it was given.
  */
+const imageViewer = useImageViewer();
 const quickBar = quickReactions();
 const menu = computed(() =>
     buildMessageMenu(props.message, {
@@ -168,6 +170,7 @@ const menu = computed(() =>
         canDeleteOwn: redactable.value,
         canDelete: props.onRedactMessage !== undefined,
         canOpenThread: props.onOpenThread !== undefined && props.message.decryption === "ok",
+        canViewMedia: imageViewer !== undefined,
     }),
 );
 
@@ -244,6 +247,19 @@ function run(action: MessageMenuAction): void {
             break;
         case "thread":
             props.onOpenThread?.(props.message.id);
+            break;
+        case "open-image":
+            imageViewer?.open(props.message, menu.value.matrixLink);
+            break;
+        case "download-media":
+            void imageViewer?.download(props.message).catch((cause: unknown) => {
+                reportError(cause, "Couldn't download the file");
+            });
+            break;
+        case "copy-image":
+            void imageViewer?.copy(props.message, menu.value.matrixLink).catch((cause: unknown) => {
+                reportError(cause, "Couldn't copy the image");
+            });
             break;
         case "copy-text":
             copyOrLog(props.message.body, "message text");
