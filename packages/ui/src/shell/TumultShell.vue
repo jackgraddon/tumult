@@ -890,23 +890,63 @@ function onRoomLeft(leftId: string): void {
 
 // A selection must never point at a room we no longer see. Fires only while
 // synced: mid-reconnect `rooms` is incomplete and would wipe deep links.
-watch([rooms, connection], () => {
+//
+// A room that was on screen and vanished (left, kicked, forgotten elsewhere) is
+// dropped at once. A room that has NEVER been in the list is a cold deep link
+// whose room the published feed has not delivered yet ("syncing" can precede
+// it), so it gets a grace period before it counts as unknown — otherwise
+// reloading on a room URL lands on the empty pane.
+const DEEP_LINK_GRACE_MS = 10_000;
+const seenSelectedRooms = new Set<string>();
+let graceTimer: ReturnType<typeof setTimeout> | null = null;
+let graceRoomId: string | null = null;
+
+function cancelGrace(): void {
+    if (graceTimer !== null) clearTimeout(graceTimer);
+    graceTimer = null;
+    graceRoomId = null;
+}
+
+function reconcileSelection(): void {
     if (connection.value !== "syncing") return;
     const sel = props.selection;
     if (sel.view === "guild" && sel.guildId !== undefined && !roomsById.value.has(sel.guildId)) {
         emit("select", { view: "dms" });
         return;
     }
-    if (sel.roomId !== undefined && !roomsById.value.has(sel.roomId)) {
-        forgetRoom(lastRooms, sel.roomId);
-        emit(
-            "select",
-            sel.view === "guild" && sel.guildId !== undefined
-                ? { view: "guild", guildId: sel.guildId }
-                : { view: "dms" },
-        );
+    const id = sel.roomId;
+    if (id === undefined || id === "") {
+        cancelGrace();
+        return;
     }
-});
+    if (roomsById.value.has(id)) {
+        seenSelectedRooms.add(id);
+        cancelGrace();
+        return;
+    }
+    if (!seenSelectedRooms.has(id) && DEEP_LINK_GRACE_MS > 0) {
+        if (graceRoomId === id) return;
+        cancelGrace();
+        graceRoomId = id;
+        graceTimer = setTimeout(() => {
+            graceTimer = null;
+            graceRoomId = null;
+            seenSelectedRooms.add(id);
+            reconcileSelection();
+        }, DEEP_LINK_GRACE_MS);
+        return;
+    }
+    cancelGrace();
+    forgetRoom(lastRooms, id);
+    emit(
+        "select",
+        sel.view === "guild" && sel.guildId !== undefined
+            ? { view: "guild", guildId: sel.guildId }
+            : { view: "dms" },
+    );
+}
+
+watch([rooms, connection, () => props.selection], reconcileSelection);
 
 // Tell the client which room is on screen: under sliding sync this keeps it
 // subscribed with a richer timeline window and prioritizes its members for
@@ -923,6 +963,7 @@ watch(
 );
 
 onBeforeUnmount(() => {
+    cancelGrace();
     // Plugins are per-shell: unmount takes every installed one down with it
     // (renderers unregistered, teardowns run) so a re-mount starts clean.
     plugins.uninstallAll();
