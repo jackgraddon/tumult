@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.4.14](https://github.com/jackgraddon/tumult/compare/v0.4.13...v0.4.14) (2026-12-04)
+
+
+### Features
+
+* **timeline:** link previews from the homeserver, behind a setting ([02512fe](https://github.com/jackgraddon/tumult/commit/02512fe0f88c6c3b5b50aa6ce348be57fdcfde22))
+* **ui:** open timeline images in a viewer, with image items in the message menu ([9bd0bd6](https://github.com/jackgraddon/tumult/commit/9bd0bd69dae8ac5682ef707ea426b5c3b29442c3))
+* **ui:** size verified badge to the presence dot; one-row quick reactions, configurable ([b214e9d](https://github.com/jackgraddon/tumult/commit/b214e9dd75e7f9fc3101aa7eceb2c01e190d4c18))
+
+
+### Bug Fixes
+
+* **emoji:** let Apple Color Emoji win on Safari; drop the SVG emoji build ([72a5ea0](https://github.com/jackgraddon/tumult/commit/72a5ea071e94de74ae887819f2247ac0c9297300))
+* **ui:** align the composer with the user bar via a shared bottom-bar height token ([c33e33c](https://github.com/jackgraddon/tumult/commit/c33e33c0bebdca0621c4e10eae996fb1da73532a))
+
 ### [0.4.13](https://github.com/jackgraddon/tumult/compare/v0.4.12...v0.4.13) (2026-12-04)
 
 
