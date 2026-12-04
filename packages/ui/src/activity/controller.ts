@@ -171,7 +171,8 @@ export class ActivityController {
         }
         this.mirror.value = this.prefs.mirror;
         this.lastMirrored = this.prefs.lastMirrored;
-        this.draft.value = parseActivity(readJson(this.userKey + DRAFT_KEY));
+        const storedDraft = parseActivity(readJson(this.userKey + DRAFT_KEY));
+        this.draft.value = storedDraft && !storedDraft.live && !isExpired(storedDraft) ? storedDraft : null;
 
         // Subscribe to NATIVE FIRST. The native feed delivers its current value
         // at subscription time; if a profile field already holds that activity,

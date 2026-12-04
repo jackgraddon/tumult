@@ -303,6 +303,9 @@ describe("isExpired", () => {
         assert.equal(isExpired({ ...base, expiresAt: 10 }, 9), false);
         assert.equal(isExpired({ ...base, expiresAt: 10 }, 10), true);
         assert.equal(isExpired(null), false);
+        // A finished track from a client that never stamped an expiry.
+        assert.equal(isExpired({ ...base, endsAt: 1000 }, 1000 + 4 * 60_000), false);
+        assert.equal(isExpired({ ...base, endsAt: 1000 }, 1000 + 5 * 60_000), true);
     });
 });
 

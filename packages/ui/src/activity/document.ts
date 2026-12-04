@@ -202,9 +202,18 @@ export function parseActivity(value: unknown): ActivityDocument | null {
     };
 }
 
-/** True once a document's hard expiry has passed; no `expiresAt` never expires. */
+/** How long past its `endsAt` a timed activity (a track) still shows. */
+export const ENDED_GRACE_MS = 5 * 60_000;
+
+/**
+ * True once a document is over: its hard `expiresAt` passed, or its `endsAt`
+ * passed by more than {@link ENDED_GRACE_MS}. The second rule is what hides a
+ * finished track written by an older client that never stamped an expiry.
+ */
 export function isExpired(value: ActivityDocument | null | undefined, now = Date.now()): boolean {
-    return !!value && value.expiresAt !== undefined && now >= value.expiresAt;
+    if (!value) return false;
+    if (value.expiresAt !== undefined && now >= value.expiresAt) return true;
+    return value.endsAt !== undefined && now >= value.endsAt + ENDED_GRACE_MS;
 }
 
 /** How long a live native document stays valid without a heartbeat. */
