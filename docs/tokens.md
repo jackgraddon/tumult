@@ -11,7 +11,7 @@ the token — an installed theme is a sparse overlay on this document (see
 references rather than colours: overriding the primitive they point at moves
 everything built on it.
 
-**327 tokens** — 93 primitives, 111 semantic, 123 component.
+**329 tokens** — 93 primitives, 112 semantic, 124 component.
 
 ## Primitives
 
@@ -221,6 +221,7 @@ everything built on it.
 | `--layout-menu-min-width` | layout | `var(--prim-layout-menu-min)` | Menu minimum width. |
 | `--layout-profile-card-width` | layout | `var(--prim-layout-profile-card)` | Member profile card width (the popover a member row opens). |
 | `--layout-dialog-width` | layout | `28rem` | Dialog width before viewport clamp. |
+| `--layout-bottom-bar-height` | layout | `56px` | Height of the bottom band: the user bar and the composer's input row share it, so their top edges line up. |
 | `--layout-voice-stage-height` | layout | `22rem` | Height of the video stage above the timeline. Tiles are fitted inside it, never scrolled. |
 | `--layout-voice-strip-height` | layout | `7rem` | Height of the row of small tiles beside a spotlit participant or screen. |
 | `--layout-settings-nav-width` | layout | `14rem` | Settings sidebar width. |
@@ -243,7 +244,7 @@ everything built on it.
 | `--rail-tile-motion-ease` | motion | `var(--motion-ease)` | Rail tile idle → active easing. |
 | `--userbar-bg` | color | `var(--surface-raised)` | User bar background. |
 | `--userbar-border` | color | `var(--border-default)` | User bar top border. |
-| `--userbar-height` | size | `56px` | User bar height. |
+| `--userbar-height` | size | `var(--layout-bottom-bar-height)` | User bar height (top border included). |
 | `--userbar-padding-x` | spacing | `var(--space-2)` | User bar horizontal padding. |
 | `--userbar-gap` | spacing | `var(--space-2)` | Gap between the avatar and the status text. |
 | `--roomlist-bg` | color | `var(--surface-pane)` | Room list background. |
@@ -275,6 +276,7 @@ everything built on it.
 | `--composer-bg` | color | `var(--surface-pane)` | Composer background. |
 | `--composer-input-bg` | color | `var(--surface-inset)` | Composer input background. |
 | `--composer-input-border` | color | `var(--border-default)` | Composer input border. |
+| `--composer-row-height` | size | `var(--layout-bottom-bar-height)` | Minimum height of the composer's input row, top border included; matches the user bar by default. |
 | `--composer-attachment-width` | size | `160px` | Width of one staged attachment card in the composer tray. |
 | `--composer-attachment-thumb-height` | size | `96px` | Height of a staged attachment's thumbnail / file-icon box. |
 | `--members-bg` | color | `var(--surface-pane)` | Members pane. |
