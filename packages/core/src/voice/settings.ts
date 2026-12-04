@@ -15,3 +15,15 @@ export function normalizeVoiceSettings(raw: unknown): VoiceSettings {
         autoGainControl: pick("autoGainControl"),
     };
 }
+
+/**
+ * The capture constraints for a microphone under `settings`.
+ *
+ * `voiceIsolation` is a separate browser constraint (ML voice isolation, where
+ * a browser has it) that LiveKit turns ON by default. Left alone it would keep
+ * processing the signal after the user switched every processing option off,
+ * so it follows noise suppression: it is the same kind of colouring.
+ */
+export function micConstraints(settings: VoiceSettings): VoiceSettings & { voiceIsolation: boolean } {
+    return { ...settings, voiceIsolation: settings.noiseSuppression };
+}
