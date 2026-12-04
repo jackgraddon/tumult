@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.4.11](https://github.com/jackgraddon/tumult/compare/v0.4.10...v0.4.11) (2026-12-04)
+
+
+### Features
+
+* **activity:** competing and streaming types, party size ([ca95b96](https://github.com/jackgraddon/tumult/commit/ca95b96e37eaa64f4619657d5a856cd19c09a9ef))
+* **emoji:** custom emoji packs, personal packs, emote reactions and stickers ([bd30a79](https://github.com/jackgraddon/tumult/commit/bd30a79f5434340c3b380c616c899fe73f678e49))
+* **emoji:** working picker, autocomplete and custom emotes ([8efc50c](https://github.com/jackgraddon/tumult/commit/8efc50c953a531c0f91fcde43af240ff14e7000d))
+* **fonts:** self-host Noto Color Emoji as COLRv1 + OpenType-SVG slices ([c77a946](https://github.com/jackgraddon/tumult/commit/c77a946bedb4e6795e472dd7d9ca5028337bd51a))
+* **ui:** beginning emoji picker, shortcuts, and renderers ([2a30dc2](https://github.com/jackgraddon/tumult/commit/2a30dc2f145e07ea68221cdf3c721786fd94a26c))
+
+
+### Bug Fixes
+
+* **activity:** native activity is ephemeral, cleared on quit and expires ([18ee536](https://github.com/jackgraddon/tumult/commit/18ee536025c26670387fcbdd43eca09554e3ec87))
+* **presence:** stop clobbering other devices, bound and age the poller ([291f1c4](https://github.com/jackgraddon/tumult/commit/291f1c4a828c85b9481bd2f48242be50d5906687))
+
 ### [0.4.10](https://github.com/jackgraddon/tumult/compare/v0.4.9...v0.4.10) (2026-11-25)
 
 
