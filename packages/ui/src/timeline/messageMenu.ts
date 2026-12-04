@@ -1,6 +1,7 @@
 import type { MessageView, RoomPowerLevelsView } from "@tumult/core";
 
 import { matrixEventLink } from "../links.ts";
+import { classifyMedia } from "../media/imageMessage.ts";
 
 /**
  * The message context menu, as data.
@@ -24,6 +25,9 @@ export type MessageMenuAction =
     | "reply"
     | "edit"
     | "thread"
+    | "open-image"
+    | "download-media"
+    | "copy-image"
     | "copy-text"
     | "copy-link"
     | "copy-id"
@@ -57,6 +61,11 @@ export interface MessageMenuOptions {
     canDelete: boolean;
     /** A thread handler is wired and the server supports threads. */
     canOpenThread: boolean;
+    /**
+     * The shell's image viewer controller is available (optional: absent means
+     * no media items, so outside a shell the menu is the plain message menu).
+     */
+    canViewMedia?: boolean;
 }
 
 export interface MessageMenu {
@@ -118,6 +127,14 @@ export function buildMessageMenu(message: MessageView, options: MessageMenuOptio
         conversation.push(item("thread", options.threadReplyCount > 0 ? "View thread" : "Create thread"));
     }
 
+    // Images open in the viewer and can be copied; any other attachment only
+    // downloads. Both need the viewer controller (which owns the resolvers).
+    const media: MessageMenuEntry[] = [];
+    const mediaClass = options.canViewMedia ? classifyMedia(message) : null;
+    if (mediaClass === "image") media.push(item("open-image", "Open image"));
+    if (mediaClass !== null) media.push(item("download-media", "Download"));
+    if (mediaClass === "image") media.push(item("copy-image", "Copy image"));
+
     const clipboard: MessageMenuEntry[] = [];
     if (readable && message.body.length > 0) clipboard.push(item("copy-text", "Copy text"));
     if (matrixLink !== null) clipboard.push(item("copy-link", "Copy link"));
@@ -132,7 +149,7 @@ export function buildMessageMenu(message: MessageView, options: MessageMenuOptio
     // Related actions, separated so a destructive item never sits right next to
     // a copy item. Empty groups drop out (and take their separator with them).
     const entries: MessageMenuEntry[] = [];
-    for (const [index, group] of [conversation, clipboard, destructive].entries()) {
+    for (const [index, group] of [conversation, media, clipboard, destructive].entries()) {
         if (group.length === 0) continue;
         if (entries.length > 0) entries.push({ kind: "separator", id: `separator-${index}` });
         entries.push(...group);

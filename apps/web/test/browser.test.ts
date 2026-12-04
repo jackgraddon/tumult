@@ -578,6 +578,46 @@ describe("browser smoke test (fake client)", () => {
         );
     });
 
+    it("opens an image in the viewer, with image items in its context menu", async () => {
+        // The fake's two tail rows are images. The row must keep its height
+        // when the image becomes a button, and the viewer must return focus.
+        const image = page.locator("img.tumult-media-message-image").first();
+        await image.waitFor({ timeout: 10_000 });
+        assert.equal(await image.getAttribute("role"), "button");
+        assert.equal(await image.getAttribute("tabindex"), "0");
+        const row = page.locator(".tumult-row", { has: image }).first();
+        const before = (await row.boundingBox())?.height;
+
+        await image.click({ button: "right" });
+        const menu = page.locator(".tumult-message-menu");
+        await menu.waitFor();
+        for (const label of ["Open image", "Download", "Copy image", "Copy link"]) {
+            assert.ok(
+                await menu.getByRole("menuitem", { name: label, exact: true }).count(),
+                `the image menu lacks "${label}"`,
+            );
+        }
+        await menu.getByRole("menuitem", { name: "Open image", exact: true }).click();
+        const viewer = page.getByTestId("image-viewer");
+        await viewer.waitFor();
+        await viewer.locator("img.tumult-image-viewer-image").waitFor();
+        await page.keyboard.press("Escape");
+        await viewer.waitFor({ state: "detached" });
+
+        await image.focus();
+        await page.keyboard.press("Enter");
+        await viewer.waitFor();
+        assert.ok(await viewer.getByText("alice").count(), "the viewer should name the sender");
+        await page.keyboard.press("Escape");
+        await viewer.waitFor({ state: "detached" });
+        assert.ok(
+            await image.evaluate((el) => el === document.activeElement),
+            "focus should return to the image after the viewer closes",
+        );
+        const after = (await row.boundingBox())?.height;
+        assert.equal(after, before, "the row height must not change");
+    });
+
     it("marks a room read when it is opened, even with a tall timeline", async () => {
         // The old open path checked `isNearBottom()` BEFORE pinning, so a first
         // batch taller than the viewport never sent a receipt. Use the seeded

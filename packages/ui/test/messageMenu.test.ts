@@ -350,4 +350,56 @@ describe("buildMessageMenu", () => {
         assert.deepEqual(menu.entries, []);
         assert.equal(menu.matrixLink, null);
     });
+
+    describe("media items", () => {
+        const image = message({
+            body: "cat.png",
+            content: { msgtype: "m.image", body: "cat.png", url: "mxc://example.com/cat" },
+        });
+        const ids = (menu: MessageMenu): string[] =>
+            menu.entries.flatMap((entry) => (entry.kind === "item" ? [entry.id] : []));
+
+        it("offers open, download and copy on an image, ahead of the link items", () => {
+            const list = ids(buildMessageMenu(image, { ...FULL, canViewMedia: true }));
+            assert.deepEqual(
+                list.filter((id) => ["open-image", "download-media", "copy-image", "copy-link"].includes(id)),
+                ["open-image", "download-media", "copy-image", "copy-link"],
+            );
+        });
+
+        it("keeps the usual message items and the quick reactions", () => {
+            const menu = buildMessageMenu(image, { ...FULL, canViewMedia: true });
+            assert.ok(ids(menu).includes("reply"));
+            assert.ok(menu.reactionPicker);
+        });
+
+        it("treats a sticker and an encrypted image as images", () => {
+            const sticker = message({ type: "m.sticker", content: { url: "mxc://example.com/s" } });
+            const encrypted = message({
+                content: { msgtype: "m.image", file: { url: "mxc://example.com/e" } },
+            });
+            assert.ok(ids(buildMessageMenu(sticker, { ...FULL, canViewMedia: true })).includes("open-image"));
+            assert.ok(ids(buildMessageMenu(encrypted, { ...FULL, canViewMedia: true })).includes("copy-image"));
+        });
+
+        it("gives a generic file only a Download item", () => {
+            const file = message({
+                content: { msgtype: "m.file", body: "a.zip", url: "mxc://example.com/z" },
+            });
+            const list = ids(buildMessageMenu(file, { ...FULL, canViewMedia: true }));
+            assert.ok(list.includes("download-media"));
+            assert.ok(!list.includes("open-image") && !list.includes("copy-image"));
+        });
+
+        it("offers no media items without a viewer, on plain text, redacted or undecrypted messages", () => {
+            const none = (m: MessageView, canViewMedia: boolean): boolean =>
+                !ids(buildMessageMenu(m, { ...FULL, canViewMedia })).some((id) =>
+                    ["open-image", "download-media", "copy-image"].includes(id),
+                );
+            assert.ok(none(image, false));
+            assert.ok(none(message(), true));
+            assert.ok(none({ ...image, redacted: true }, true));
+            assert.ok(none({ ...image, decryption: "pending" }, true));
+        });
+    });
 });

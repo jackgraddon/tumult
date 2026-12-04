@@ -83,6 +83,8 @@ import ThemesTab from "../settings/ThemesTab.vue";
 import AccountPage from "../settings/AccountPage.vue";
 import SecurityPage from "../settings/SecurityPage.vue";
 import { tryUseTheme } from "../theme/controls.ts";
+import ImageViewer from "../media/ImageViewer.vue";
+import { ImageViewerKey, createImageViewerController } from "../media/imageViewer.ts";
 import { useRoomPower } from "../members/power.ts";
 import { forgetRoom, recallRoom, rememberRoom, type LastRooms } from "./lastRoom.ts";
 
@@ -532,6 +534,9 @@ if (props.client.supportsVoice()) {
 provide(MediaKey, media.resolve);
 provide(EncryptedMediaKey, media.resolveEncrypted);
 provide(MediaDownloadKey, media.resolveDownload);
+// One image viewer per shell: rows open it, the overlay below renders it.
+const imageViewer = createImageViewerController(media.resolveDownload, media.resolveEncrypted);
+provide(ImageViewerKey, imageViewer);
 
 defineExpose({ registry, plugins, hrefFor });
 
@@ -1264,6 +1269,7 @@ const threadsEnabled = computed(() => connection.value === "syncing" && props.cl
             :action="powerModeration"
             @close="roomAction = null"
         />
+        <ImageViewer />
         </div>
     </ConfigProvider>
 </template>
