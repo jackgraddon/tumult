@@ -435,6 +435,20 @@ app.on("window-all-closed", () => {
     if (process.platform !== "darwin") app.quit();
 });
 
+// Quitting while a producer is live must not leave its activity on the profile.
+// The window is about to go, so before it does: clear the native feed (the
+// renderer's controller publishes the clear) and give that write a short grace
+// to land. The heartbeat expiry is the backstop when it does not (crash, kill).
+const QUIT_FLUSH_GRACE_MS = 1200;
+let quitFlushed = false;
+app.on("before-quit", (event) => {
+    if (quitFlushed || currentNative === null || BrowserWindow.getAllWindows().length === 0) return;
+    quitFlushed = true;
+    event.preventDefault();
+    broadcastNative(null);
+    setTimeout(() => app.quit(), QUIT_FLUSH_GRACE_MS);
+});
+
 // Release both producer endpoints when the app quits: the RPC's port (so a
 // native app — or the next launch — finds it free; will-quit avoids a TIME_WAIT
 // window) and our Discord IPC socket path (so no stale socket is left behind).
@@ -442,3 +456,4 @@ app.on("will-quit", () => {
     void nativeServer?.close();
     void discordIpcServer?.close();
 });
+

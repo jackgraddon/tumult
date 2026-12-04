@@ -55,24 +55,37 @@ export interface NativeActivityServerOptions {
 
 export function startNativeActivityServer(options: NativeActivityServerOptions): Promise<NativeActivityServer> {
     let settled = false;
+    // The connection that last set an activity. When it drops without a clear
+    // (producer quit or crashed) its activity must not outlive it.
+    let owner: Socket | null = null;
     const server: Server = createServer((socket: Socket) => {
         const framer = new LineFramer();
         socket.on("data", (chunk) => {
             for (const line of framer.push(chunk)) {
                 const message = parseNativeActivityLine(line);
                 if (message?.op === "clear") {
+                    if (owner === socket) owner = null;
                     options.onActivity(null);
                 } else if (message?.op === "set") {
                     const activity = validateNativeActivity(message.value);
                     // A malformed `set` is ignored: leave whatever is current,
                     // never clear on garbage.
-                    if (activity) options.onActivity(activity);
+                    if (activity) {
+                        owner = socket;
+                        options.onActivity(activity);
+                    }
                 }
             }
         });
         // Drop the connection quietly; the server stays up for the next client.
         socket.on("error", () => void socket.destroy());
-        socket.on("close", () => void socket.destroy());
+        socket.on("close", () => {
+            if (owner === socket) {
+                owner = null;
+                options.onActivity(null);
+            }
+            socket.destroy();
+        });
     });
 
     server.on("error", (error: Error) => {

@@ -44,6 +44,7 @@ export interface ActivityInput {
     endsAt?: number;
     media?: readonly ActivityMedia[];
     buttons?: readonly ActivityButton[];
+    expiresAt?: number;
 }
 
 const LIMITS = {
@@ -157,6 +158,9 @@ export function parseActivity(value: unknown): ActivityDocument | null {
     const endsAt = validTimestamp(raw["endsAt"]);
     const media = parseMedia(raw["media"]);
     const buttons = parseButtons(raw["buttons"]);
+    const live = raw["live"] === true;
+    const expiresAt = validTimestamp(raw["expiresAt"]);
+    if (raw["expiresAt"] !== undefined && expiresAt === undefined) return null;
     // Empty optional strings normalize to "absent", exactly like the released
     // plugin's validator. An over-long or wrongly typed value is still refused
     // rather than silently dropped, so bad field data is never rendered.
@@ -178,7 +182,24 @@ export function parseActivity(value: unknown): ActivityDocument | null {
         ...(endsAt !== undefined ? { endsAt } : {}),
         ...(media ? { media } : {}),
         ...(buttons ? { buttons } : {}),
+        ...(live ? { live: true as const } : {}),
+        ...(expiresAt !== undefined ? { expiresAt } : {}),
     };
+}
+
+/** True once a document's hard expiry has passed; no `expiresAt` never expires. */
+export function isExpired(value: ActivityDocument | null | undefined, now = Date.now()): boolean {
+    return !!value && value.expiresAt !== undefined && now >= value.expiresAt;
+}
+
+/** How long a live native document stays valid without a heartbeat. */
+export const LIVE_ACTIVITY_TTL_MS = 3 * 60_000;
+/** How often the producing device refreshes a live document's expiry. */
+export const LIVE_ACTIVITY_HEARTBEAT_MS = 60_000;
+
+/** Stamp a native document as live, expiring `LIVE_ACTIVITY_TTL_MS` from now. */
+export function asLive(value: ActivityDocument, now = Date.now()): ActivityDocument {
+    return { ...value, live: true, expiresAt: now + LIVE_ACTIVITY_TTL_MS };
 }
 
 /** Build a document from the settings form, throwing only on a bad name. */
@@ -205,6 +226,9 @@ export function createActivity(input: ActivityInput, now = Date.now()): Activity
         ...(endsAt !== undefined ? { endsAt } : {}),
         ...(media ? { media } : {}),
         ...(buttons ? { buttons } : {}),
+        ...(input.expiresAt !== undefined && validTimestamp(input.expiresAt) !== undefined
+            ? { expiresAt: input.expiresAt }
+            : {}),
     };
 }
 

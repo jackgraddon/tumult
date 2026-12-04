@@ -245,8 +245,27 @@ describe("startNativeActivityServer", () => {
         second.write(Buffer.from(`{"op":"set","value":{"type":"watching","name":"YouTube"}}\n`));
         await new Promise((resolve) => setTimeout(resolve, 50));
         second.destroy();
+        await new Promise((resolve) => setTimeout(resolve, 30));
 
         await server.close();
-        assert.deepEqual(seen, ["cleared", "YouTube"]);
+        // The producer that set YouTube dropped without a clear: its activity
+        // must not outlive its connection.
+        assert.deepEqual(seen, ["cleared", "YouTube", "cleared"]);
+    });
+
+    it("clears when the connection that set the activity drops, but not for a bystander", async () => {
+        const seen: string[] = [];
+        const server = await startNativeActivityServer({ port: 0, onActivity: (a) => seen.push(a ? a.name : "cleared") });
+        const owner = await connectClient(server.port);
+        const bystander = await connectClient(server.port);
+        owner.write(Buffer.from('{"op":"set","value":{"type":"playing","name":"Game"}}\n'));
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        bystander.destroy();
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        assert.deepEqual(seen, ["Game"], "an unrelated connection closing clears nothing");
+        owner.destroy();
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        await server.close();
+        assert.deepEqual(seen, ["Game", "cleared"]);
     });
 });

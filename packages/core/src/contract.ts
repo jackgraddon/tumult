@@ -638,6 +638,13 @@ export interface ActivityDocument {
     endsAt?: number;
     media?: readonly ActivityMedia[];
     buttons?: readonly ActivityButton[];
+    /**
+     * Published by a live native producer (RPC/IPC). Never a manual document:
+     * readers treat it as ephemeral and it is never adopted as a draft.
+     */
+    live?: true;
+    /** Hard expiry (epoch ms). Readers treat an expired document as absent. */
+    expiresAt?: number;
 }
 
 /**

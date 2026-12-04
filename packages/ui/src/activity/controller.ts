@@ -19,7 +19,10 @@ import {
     ACTIVITY_FIELD_KEY,
     activityFromNative,
     activityStatusText,
+    asLive,
     createActivity,
+    isExpired,
+    LIVE_ACTIVITY_HEARTBEAT_MS,
     parseActivity,
     sameActivity,
     type ActivityDocument,
@@ -115,6 +118,11 @@ export class ActivityController {
     private pendingMirror: string | null | undefined;
     private lastMirrored: string | null = null;
     private prefs: Prefs = { mirror: true, lastMirrored: null };
+    private heartbeat: ReturnType<typeof setInterval> | null = null;
+    /** The native feed has delivered its first value (producer present or not). */
+    private nativeSettled = false;
+    /** A write skipped the field because support was unknown; retry once it answers. */
+    private deferredFlush = false;
 
     public constructor(client: ChatClient, feed: NativeActivityFeed) {
         this.client = client;
@@ -164,6 +172,9 @@ export class ActivityController {
         // at subscription time; if a profile field already holds that activity,
         // reading it first would mistake it for the user's manual draft.
         let previous: ActivityDocument | null | undefined;
+        this.nativeSettled = false;
+        this.deferredFlush = false;
+        this.subscriptions.push(() => this.stopHeartbeat());
         this.subscriptions.push(
             this.feed.subscribe((value) => {
                 const next = value ? activityFromNative(value) : null;
@@ -171,15 +182,25 @@ export class ActivityController {
                 const first = previous === undefined;
                 previous = next;
                 this.native.value = next;
-                if (!first || next) {
+                this.stopHeartbeat();
+                this.nativeSettled = true;
+                if (first && !next) {
+                    // Relaunch with no producer attached. A live document left
+                    // by a previous run is cleared when it is read back
+                    // (`clearStaleLive`); nothing to publish here.
+                } else {
                     if (next) {
-                        void this.publish(next, "native");
+                        void this.publish(asLive(next), "native");
+                        this.heartbeat = setInterval(() => {
+                            const current = this.native.value;
+                            if (current) void this.publish(asLive(current), "native", true);
+                        }, LIVE_ACTIVITY_HEARTBEAT_MS);
                     } else {
                         // A manual edit made on another device is the last
                         // server-side document we saw; restore that, and only
                         // fall back to this device's draft when there was none.
-                        const restore = this.remoteDocument !== undefined ? this.remoteDocument : this.draft.value;
-                        void this.publish(restore, restore ? "manual" : "none");
+                        const restore = this.restoreCandidate();
+                        void this.publish(restore, this.restoreSource());
                     }
                 }
             }),
@@ -220,6 +241,50 @@ export class ActivityController {
         this.subscriptions.push(() => presence.unsubscribe());
     }
 
+    private stopHeartbeat(): void {
+        if (this.heartbeat !== null) clearInterval(this.heartbeat);
+        this.heartbeat = null;
+    }
+
+    /** What to show once no producer is live: another device's edit, else our draft. */
+    private restoreCandidate(): ActivityDocument | null {
+        return this.remoteDocument !== undefined ? this.remoteDocument : this.draft.value;
+    }
+
+    private restoreSource(): ActivitySource {
+        return this.restoreCandidate() ? "manual" : "none";
+    }
+
+    /**
+     * Parse a stored document for adoption. A `live` or expired document is
+     * ephemeral: it is never a manual draft or a restore point. A live one seen
+     * at startup is remembered so the first native `null` can clear it.
+     */
+    private adoptable(value: unknown): ActivityDocument | null {
+        const parsed = parseActivity(value);
+        if (!parsed || parsed.live) return null;
+        return isExpired(parsed) ? null : parsed;
+    }
+
+    /**
+     * A stored `live` document is ephemeral and never adopted. With no producer
+     * attached on this device it is stale when it is expired, or when THIS
+     * device wrote it (`writer`, from account data) — we quit or crashed — so
+     * overwrite it with the restore candidate. Another device's unexpired live
+     * document is left to its own heartbeat. Returns true when the read was
+     * handled and must not be adopted.
+     */
+    private clearStaleLive(value: unknown, writer?: string): boolean {
+        const parsed = parseActivity(value);
+        if (!parsed?.live) return false;
+        if (this.native.value || !this.nativeSettled) return true;
+        const ours = writer !== undefined && this.ownDeviceId !== "" && writer === this.ownDeviceId;
+        if ((isExpired(parsed) || ours) && this.pendingPublishes === 0) {
+            void this.publish(this.restoreCandidate(), this.restoreSource(), true);
+        }
+        return true;
+    }
+
     private ensureSupport(generation: number, userId: string): Promise<void> {
         if (this.stale(generation, userId) || this.supported.value === true) return Promise.resolve();
         if (this.supportCheck) return this.supportCheck;
@@ -244,9 +309,9 @@ export class ActivityController {
         const feed = this.client.profileField(userId, ACTIVITY_FIELD_KEY);
         // Unlike the native feed, a core Subscribable does NOT deliver at
         // subscribe time: it is lazy and fires when its first fetch lands.
-        this.reconcileField(parseActivity(feed.get()), generation);
+        this.reconcileField(feed.get(), generation);
         this.profileSubscription = feed.subscribe((value) => {
-            this.reconcileField(parseActivity(value), generation);
+            this.reconcileField(value, generation);
         });
     }
 
@@ -263,7 +328,11 @@ export class ActivityController {
             this.ownActivityDoc = undefined;
             return;
         }
-        const parsed = parseActivity(view.document);
+        if (this.clearStaleLive(view.document, view.deviceId)) {
+            this.ownActivityDoc = undefined;
+            return;
+        }
+        const parsed = this.adoptable(view.document);
         // The writer's device id is the honest echo marker: Sync publishes our
         // setOwnActivity() call back to us, but another device's write is the
         // one that should become the restore point after native activity ends.
@@ -273,7 +342,7 @@ export class ActivityController {
         if (this.native.value) {
             // Native still wins, including against a manual edit from another
             // device. Force a rewrite so the other device learns that too.
-            if (!sameActivity(parsed, this.native.value)) void this.publish(this.native.value, "native", true);
+            if (!sameActivity(parsed, this.native.value)) void this.publish(asLive(this.native.value), "native", true);
             return;
         }
         this.adoptDocument(parsed, generation, false);
@@ -287,13 +356,15 @@ export class ActivityController {
         void this.publish(document, this.native.value ? "native" : document ? "manual" : "none", true);
     }
 
-    private reconcileField(parsed: ActivityDocument | null, generation: number): void {
+    private reconcileField(value: unknown, generation: number): void {
         if (this.stopped || this.generation !== generation) return;
+        if (this.clearStaleLive(value)) return;
+        const parsed = this.adoptable(value);
         if (this.native.value) {
             // A plugin or another client tried to write the field while a
             // producer is live. Force a rewrite: the normal short-circuit on
             // an unchanged document would otherwise make this a no-op.
-            if (!sameActivity(parsed, this.native.value)) void this.publish(this.native.value, "native", true);
+            if (!sameActivity(parsed, this.native.value)) void this.publish(asLive(this.native.value), "native", true);
             return;
         }
         // Account data reaches our own devices on sync; the public field can
@@ -341,6 +412,7 @@ export class ActivityController {
     public stop(): void {
         this.generation += 1;
         this.stopped = true;
+        this.stopHeartbeat();
         for (const dispose of this.subscriptions) dispose();
         this.subscriptions = [];
         this.profileSubscription?.unsubscribe();
@@ -414,6 +486,7 @@ export class ActivityController {
             this.error.value = "";
             let fieldWrote = false;
             let ownWrote = false;
+            const supportUnknown = this.supported.value === null;
             // Make the intended document authoritative before writing either
             // channel: setProfileField() publishes its own echo synchronously,
             // and that echo must not be read back as a stale remote field.
@@ -451,6 +524,9 @@ export class ActivityController {
             this.lastPublished = document;
             this.fieldDirty = this.supported.value !== false && !fieldWrote;
             this.accountDirty = !ownWrote;
+            // Support answered while this write ran: it skipped the field, and
+            // nothing else would retry it (the connection did not change).
+            if (supportUnknown && this.fieldDirty) this.deferredFlush = true;
             this.current.value = document;
             this.source.value = source;
             await this.mirrorActivity(document, generation);
@@ -458,7 +534,12 @@ export class ActivityController {
         this.chain = task.finally(() => {
             // A stale chain belongs to a previous start(), which already reset
             // the counter; it must not decrement the new generation's count.
-            if (!this.stale(generation, userId)) this.pendingPublishes -= 1;
+            if (this.stale(generation, userId)) return;
+            this.pendingPublishes -= 1;
+            if (this.deferredFlush && this.supported.value !== null && this.pendingPublishes === 0) {
+                this.deferredFlush = false;
+                this.flushDirty(generation, userId);
+            }
         });
         return this.chain;
     }
