@@ -1514,6 +1514,10 @@ class FakeChatClient implements ChatClient {
         }
     }
 
+    public async setIdle(_idle: boolean): Promise<void> {
+        // The fake has no server to age out; idle is a no-op.
+    }
+
     public async setOwnPresence(presence: OwnPresenceState, statusMessage?: string): Promise<void> {
         // The fake publishes the status too, so the user bar has something to
         // render; the roster keeps the read-side enum (no "unavailable").

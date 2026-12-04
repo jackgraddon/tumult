@@ -92,6 +92,7 @@ export const CLIENT_RULES: Readonly<Record<keyof ChatClient, BridgeRule>> = {
     // Profile and presence.
     setProfile: "deny",
     setOwnPresence: "deny",
+    setIdle: "deny",
     setProfileField: "deny",
     profileFieldsSupported: "deny",
     profile: "deny",

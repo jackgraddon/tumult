@@ -50,6 +50,8 @@ export class OwnPresenceController {
     private queue: Promise<void> = Promise.resolve();
     /** Consecutive failed heartbeats; presence is treated as off past the cap. */
     private failures = 0;
+    /** We wrote `unavailable` because the user went idle (not a chosen Away). */
+    private idleActive = false;
 
     // No parameter properties: Node's type-stripping only supports erasable syntax.
     public constructor(ctx: ClientContext) {
@@ -67,7 +69,9 @@ export class OwnPresenceController {
      * next heartbeat. Registers its listener on the client passed in.
      */
     public start(client: MatrixClient): void {
-        void this.announce();
+        // Opening the app means the user is here: restore online even over an
+        // idle Away this device left behind. Heartbeats never do.
+        void this.enqueue(() => this.reassert(true));
         this.heartbeat = setInterval(() => void this.announce(), OWN_PRESENCE_HEARTBEAT_MS);
         const selfId = client.getUserId();
         client.on(UserEvent.Presence, (_event, user) => {
@@ -102,6 +106,7 @@ export class OwnPresenceController {
     }
 
     private async write(presence: OwnPresenceState, statusMessage?: string): Promise<void> {
+        this.idleActive = false;
         const client = this.ctx.matrix();
         if (!client) throw new Error("Cannot set presence before start()");
         await client.setPresence(statusMessage === undefined ? { presence } : { presence, status_msg: statusMessage });
@@ -142,7 +147,51 @@ export class OwnPresenceController {
         return this.enqueue(() => this.reassert());
     }
 
-    private async reassert(): Promise<void> {
+    /**
+     * The user went idle (or came back). Idle is NOT a chosen presence: it
+     * writes `unavailable` without remembering it, only from a chosen online,
+     * and only undoes what it did itself — a manual Away/Offline is untouched.
+     */
+    public setIdle(idle: boolean): Promise<void> {
+        return this.enqueue(async () => {
+            const client = this.ctx.matrix();
+            if (!client) return;
+            const desired = this.ctx.storage.getItem<OwnPresenceState>(PRESENCE_KEY) ?? "online";
+            if (desired !== "online") return;
+            const current = this.feed.get();
+            if (idle) {
+                if (this.idleActive || !current || current.presence !== "online") return;
+                this.idleActive = true;
+                try {
+                    await client.setPresence(
+                        current.statusMessage === null
+                            ? { presence: "unavailable" }
+                            : { presence: "unavailable", status_msg: current.statusMessage },
+                    );
+                    if (this.ctx.matrix() === client) this.feed.set({ ...current, presence: "unavailable" });
+                } catch (error) {
+                    this.idleActive = false;
+                    console.error("[tumult] idle presence failed", error);
+                }
+                return;
+            }
+            if (!this.idleActive) return;
+            this.idleActive = false;
+            const latest = this.feed.get();
+            try {
+                await client.setPresence(
+                    !latest || latest.statusMessage === null
+                        ? { presence: "online" }
+                        : { presence: "online", status_msg: latest.statusMessage },
+                );
+                if (this.ctx.matrix() === client) this.feed.set({ presence: "online", statusMessage: latest?.statusMessage ?? null });
+            } catch (error) {
+                console.error("[tumult] restoring presence after idle failed", error);
+            }
+        });
+    }
+
+    private async reassert(atStart = false): Promise<void> {
         const client = this.ctx.matrix();
         if (!client) return;
         try {
@@ -152,7 +201,8 @@ export class OwnPresenceController {
             // Only the "server never heard from us" case is ours to fix
             // (sliding sync reports offline). Any other server value — Away set
             // on another client, an idle timeout — is adopted, not overwritten.
-            if (current.presence === "offline" && desired !== "offline" && this.ctx.matrix() === client) {
+            const drifted = atStart ? current.presence !== desired : current.presence === "offline" && !this.idleActive;
+            if (drifted && desired !== "offline" && this.ctx.matrix() === client) {
                 await client.setPresence(
                     current.statusMessage === null
                         ? { presence: desired }

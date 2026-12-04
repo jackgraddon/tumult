@@ -1047,6 +1047,10 @@ export class MatrixChatClient implements ChatClient {
         return this.ownPresenceCtl.set(presence, statusMessage);
     }
 
+    public setIdle(idle: boolean): Promise<void> {
+        return this.ownPresenceCtl.setIdle(idle);
+    }
+
     public setOwnActivity(document: unknown | null): Promise<void> {
         return this.ownActivityCtl.set(document);
     }

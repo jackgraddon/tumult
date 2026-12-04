@@ -14,6 +14,7 @@ import { reportError } from "@tumult/core/errors";
 import { inject, ref, shallowRef, type InjectionKey, type Ref, type ShallowRef } from "vue";
 import type { ChatClient, OwnActivityView, OwnPresenceState, Subscription } from "@tumult/core";
 
+import { watchIdle } from "./idle.ts";
 import type { Disposable, NativeActivityFeed } from "../plugins/types.ts";
 import {
     ACTIVITY_FIELD_KEY,
@@ -175,6 +176,13 @@ export class ActivityController {
         this.nativeSettled = false;
         this.deferredFlush = false;
         this.subscriptions.push(() => this.stopHeartbeat());
+        // Auto-idle: core writes Away (without remembering it) after 10 quiet
+        // minutes and restores Online on the next input.
+        this.subscriptions.push(
+            watchIdle((idle) => {
+                void this.client.setIdle(idle).catch(() => {});
+            }),
+        );
         this.subscriptions.push(
             this.feed.subscribe((value) => {
                 const next = value ? activityFromNative(value) : null;

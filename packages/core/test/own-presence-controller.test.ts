@@ -190,3 +190,29 @@ describe("OwnPresenceController", () => {
         });
     });
 });
+
+describe("OwnPresenceController idle", () => {
+    it("goes Away without remembering it, and restores Online only for its own idle", async () => {
+        const matrix = stubMatrix({ current: { presence: "online", status_msg: "hi" } });
+        const ctx = context(() => matrix);
+        const ctl = new OwnPresenceController(ctx);
+        await ctl.announce();
+        await ctl.setIdle(true);
+        assert.deepEqual(matrix.writes.at(-1), { presence: "unavailable", status_msg: "hi" });
+        assert.equal(ctx.data.get(PRESENCE_KEY), undefined, "idle is not a chosen presence");
+        await ctl.setIdle(false);
+        assert.deepEqual(matrix.writes.at(-1), { presence: "online", status_msg: "hi" });
+        const writes = matrix.writes.length;
+        await ctl.setIdle(false);
+        assert.equal(matrix.writes.length, writes, "coming back without having idled writes nothing");
+    });
+
+    it("leaves a manual Away alone", async () => {
+        const matrix = stubMatrix({ current: { presence: "unavailable" } });
+        const ctl = new OwnPresenceController(context(() => matrix, { [PRESENCE_KEY]: JSON.stringify("unavailable") }));
+        await ctl.announce();
+        await ctl.setIdle(true);
+        await ctl.setIdle(false);
+        assert.deepEqual(matrix.writes, []);
+    });
+});

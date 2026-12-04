@@ -1386,6 +1386,13 @@ export interface ChatClient {
      */
     setOwnPresence(presence: OwnPresenceState, statusMessage?: string): Promise<void>;
     /**
+     * Report that the user went idle (`true`) or came back (`false`). Idle
+     * writes Away without remembering it as a chosen presence, only from a
+     * chosen Online, and `false` undoes only what idle itself did — a manual
+     * Away or Offline is never touched. The UI owns detecting inactivity.
+     */
+    setIdle(idle: boolean): Promise<void>;
+    /**
      * Publish our own rich activity to the account's sync-fed channel. `null`
      * is an explicit clear (other devices stop showing it); no profile-field
      * support is required. The caller still writes the public profile field if
