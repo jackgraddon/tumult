@@ -263,3 +263,15 @@ describe("PresencePoller hardening", () => {
         poller.detachAll();
     });
 });
+
+describe("PresencePoller pruning", () => {
+    it("tells the sink who is still a member, including the priority users", () => {
+        const alice = { userId: "@alice:localhost", membership: "join" } as unknown as RoomMember;
+        const m = matrixWith([room("!a", [alice])]);
+        let kept: ReadonlySet<string> = new Set();
+        const poller = new PresencePoller(m, () => {}, undefined, () => ["@bob:localhost"], (keep) => (kept = keep));
+        poller.tick();
+        assert.deepEqual([...kept].sort(), ["@alice:localhost", "@bob:localhost"]);
+        poller.detachAll();
+    });
+});

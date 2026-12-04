@@ -104,6 +104,10 @@ function submit(): void {
             />
             <p class="tumult-dialog-hint">Leave empty to clear your status.</p>
         </div>
+        <p v-if="ownPresence === null" class="tumult-dialog-hint">
+            Waiting for your presence from the server. If it never arrives, presence may be turned off on this
+            homeserver, and a status cannot be saved.
+        </p>
         <label class="tumult-dialog-radio">
             <input
                 type="checkbox"
