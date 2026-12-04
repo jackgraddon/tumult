@@ -14,7 +14,7 @@
  * against this at install (see `@tumult/ui`'s `checkManifestCompatibility`),
  * so it must stay a value module: nothing in it may import the SDK.
  */
-export const CONTRACT_VERSION = "1.14.0";
+export const CONTRACT_VERSION = "1.15.0";
 
 /** Cancels a subscription created by {@link Subscribable.subscribe}. */
 export interface Subscription {
@@ -687,6 +687,14 @@ export interface OwnPresenceView {
 /** The public extended-profile field holding the rich activity document. */
 export const ACTIVITY_FIELD_KEY = "app.tumult.activity";
 
+/**
+ * The public extended-profile field that advertises how we want to be
+ * reached. Matrix presence has no Do Not Disturb, so the one value Tumult
+ * writes is `"dnd"` (the field is cleared otherwise); readers treat anything
+ * else as absent.
+ */
+export const PRESENCE_MODE_FIELD_KEY = "app.tumult.presence_mode";
+
 /** The kinds of activity Tumult understands. Plugins may not add new ones. */
 export type ActivityType = "playing" | "listening" | "watching" | "competing" | "streaming" | "custom";
 
@@ -955,8 +963,19 @@ export interface ChatClient {
      * reports us online to the server on its own.
      */
     ownPresence: Subscribable<OwnPresenceView | null>;
-    /** Do Not Disturb: a device-local switch that silences desktop notifications. */
+    /**
+     * Do Not Disturb: silences notifications and is advertised to other users
+     * through {@link PRESENCE_MODE_FIELD_KEY}. With {@link doNotDisturbSync} on
+     * it follows the account's private account data on every device; off, it is
+     * this device's own switch.
+     */
     doNotDisturb: Subscribable<boolean>;
+    /**
+     * Whether Do Not Disturb follows the account across devices (default on).
+     * A device-local preference: turning it off leaves this device's own
+     * switch in charge and unchanged.
+     */
+    doNotDisturbSync: Subscribable<boolean>;
     /**
      * Our own rich activity, mirrored through user account data so changes
      * reach every device on this account on the next sync — unlike the public
@@ -1406,8 +1425,10 @@ export interface ChatClient {
      * without remembering it (the next start restores Online). Best effort.
      */
     announceExit(): Promise<void>;
-    /** Turn Do Not Disturb on or off for this device. */
+    /** Turn Do Not Disturb on or off (for every device while syncing). */
     setDoNotDisturb(enabled: boolean): void;
+    /** Choose whether Do Not Disturb follows the account across devices. */
+    setDoNotDisturbSync(enabled: boolean): void;
     /**
      * Publish our own rich activity to the account's sync-fed channel. `null`
      * is an explicit clear (other devices stop showing it); no profile-field

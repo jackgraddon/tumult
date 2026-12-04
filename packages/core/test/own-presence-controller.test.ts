@@ -42,6 +42,7 @@ function stubMatrix(server: { current: Presence; read?: () => Promise<Presence> 
         reads: 0,
         writes: [] as Array<{ presence: string; status_msg?: string }>,
         getUserId: () => "@alice:example.com",
+        getAccountData: () => undefined,
         getPresence: async () => {
             matrix.reads += 1;
             return server.read ? server.read() : { ...server.current };

@@ -57,6 +57,7 @@ import type {
     UserSearchResult,
     VerificationState,
 } from "./contract.ts";
+import { PRESENCE_MODE_FIELD_KEY } from "./contract.ts";
 import { Observable } from "./observable.ts";
 import { CryptoController } from "./crypto/controller.ts";
 import { resendAfterOutage, sendTextMessage, retryTextMessage } from "./rooms/send.ts";
@@ -259,7 +260,9 @@ export class MatrixChatClient implements ChatClient {
             createE2EEWorker: options.createE2EEWorker ?? null,
         });
         this.profileCtl = new ProfileController(this.ctx);
-        this.ownPresenceCtl = new OwnPresenceController(this.ctx);
+        this.ownPresenceCtl = new OwnPresenceController(this.ctx, (dnd) =>
+            this.profileCtl.setField(PRESENCE_MODE_FIELD_KEY, dnd ? "dnd" : null),
+        );
         this.ownActivityCtl = new OwnActivityController(this.ctx);
         this.cryptoCtl = new CryptoController(this.ctx, { rebuildTimelines: () => this.timelines?.rebuildAll() });
         this.roomList = new RoomListPublisher(this.ctx);
@@ -319,6 +322,10 @@ export class MatrixChatClient implements ChatClient {
 
     public get doNotDisturb(): Subscribable<boolean> {
         return this.ownPresenceCtl.dnd;
+    }
+
+    public get doNotDisturbSync(): Subscribable<boolean> {
+        return this.ownPresenceCtl.dndSync;
     }
 
     public get ownActivity(): Subscribable<OwnActivityView | null> {
@@ -1062,6 +1069,10 @@ export class MatrixChatClient implements ChatClient {
 
     public setDoNotDisturb(enabled: boolean): void {
         this.ownPresenceCtl.setDoNotDisturb(enabled);
+    }
+
+    public setDoNotDisturbSync(enabled: boolean): void {
+        this.ownPresenceCtl.setDoNotDisturbSync(enabled);
     }
 
     public setIdle(idle: boolean): Promise<void> {

@@ -1,5 +1,5 @@
-import { UserEvent } from "matrix-js-sdk";
-import type { MatrixClient } from "matrix-js-sdk";
+import { ClientEvent, UserEvent } from "matrix-js-sdk";
+import type { MatrixClient, MatrixEvent } from "matrix-js-sdk";
 
 import type { OwnPresenceState, OwnPresenceView } from "../contract.ts";
 import type { ClientContext } from "../client-context.ts";
@@ -15,8 +15,47 @@ import { readOwnPresence } from "./own-presence.ts";
  */
 export const PRESENCE_KEY = "tumult.presence.desired";
 
-/** Do Not Disturb: a device-local switch that silences notifications. */
+/** Do Not Disturb: this device's own switch, and the fallback while not syncing. */
 export const DND_KEY = "tumult.presence.dnd";
+
+/** Whether Do Not Disturb follows the account (device-local; absent means yes). */
+export const DND_SYNC_KEY = "tumult.presence.dnd.sync";
+
+/** What this device last wrote to the public presence-mode field (`true` = dnd). */
+export const DND_ADVERTISED_KEY = "tumult.presence.dnd.advertised";
+
+/**
+ * Account data carrying Do Not Disturb for every device on the account. Same
+ * envelope rule as the activity mirror: `deviceId` + `updatedAt` order writes,
+ * and an event older than what we already hold is ignored.
+ */
+export const DND_ACCOUNT_KEY = "app.tumult.presence.dnd";
+
+/** The synced Do Not Disturb document. */
+export interface DndAccountView {
+    enabled: boolean;
+    updatedAt: number;
+    deviceId: string;
+}
+
+const MAX_DEVICE_ID = 256;
+
+/** Validate the envelope; account data is writable by any device on the account. */
+export function parseDndAccount(value: unknown): DndAccountView | null {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+    const raw = value as Record<string, unknown>;
+    if (raw["v"] !== 1 || typeof raw["enabled"] !== "boolean") return null;
+    const updatedAt = raw["updatedAt"];
+    if (typeof updatedAt !== "number" || !Number.isFinite(updatedAt) || updatedAt < 0) return null;
+    const deviceId = raw["deviceId"];
+    if (typeof deviceId !== "string" || deviceId.length === 0 || deviceId.length > MAX_DEVICE_ID) return null;
+    return { enabled: raw["enabled"], updatedAt, deviceId };
+}
+
+interface AccountDataReader {
+    getAccountData(type: string): { getContent(): Record<string, unknown> } | undefined;
+    setAccountDataRaw(type: string, content: Record<string, unknown>): Promise<unknown>;
+}
 
 /**
  * How often our own presence is re-read and, if the server drifted (idle
@@ -49,8 +88,19 @@ export class OwnPresenceController {
     private heartbeat: ReturnType<typeof setInterval> | null = null;
     /** Coalesces `m.presence` bursts for our own user into one read. */
     private readonly refreshTask: ThrottledTask;
-    /** Do Not Disturb (this device only). Read by the notification tracker. */
+    /** Effective Do Not Disturb. Read by the notification tracker. */
     public readonly dnd: Observable<boolean>;
+    /** Whether Do Not Disturb follows the account across devices. */
+    public readonly dndSync: Observable<boolean>;
+    /** Writes the public presence-mode field; rejects when unsupported. */
+    private readonly advertise: ((dnd: boolean) => Promise<void>) | undefined;
+    /** This device's own switch (always kept, so un-syncing restores it). */
+    private localDnd: boolean;
+    /** The account's synced value, or null when none has been seen. */
+    private accountDnd: DndAccountView | null = null;
+    private detachDndListener: (() => void) | null = null;
+    /** The value being (or last) written to the public field, before storage confirms. */
+    private advertising: boolean | null = null;
     /** Serializes announce/set so a heartbeat cannot interleave with a save. */
     private queue: Promise<void> = Promise.resolve();
     /** Consecutive failed heartbeats; presence is treated as off past the cap. */
@@ -59,9 +109,12 @@ export class OwnPresenceController {
     private idleActive = false;
 
     // No parameter properties: Node's type-stripping only supports erasable syntax.
-    public constructor(ctx: ClientContext) {
+    public constructor(ctx: ClientContext, advertise?: (dnd: boolean) => Promise<void>) {
         this.ctx = ctx;
-        this.dnd = new Observable<boolean>(ctx.storage.getItem<boolean>(DND_KEY) === true);
+        this.advertise = advertise;
+        this.localDnd = ctx.storage.getItem<boolean>(DND_KEY) === true;
+        this.dndSync = new Observable<boolean>(ctx.storage.getItem<boolean>(DND_SYNC_KEY) !== false);
+        this.dnd = new Observable<boolean>(this.localDnd);
         this.refreshTask = new ThrottledTask(() => {
             void this.refresh();
         }, OWN_PRESENCE_REFRESH_MS);
@@ -79,6 +132,7 @@ export class OwnPresenceController {
         // idle Away this device left behind. Heartbeats never do.
         void this.enqueue(() => this.reassert(true));
         this.heartbeat = setInterval(() => void this.announce(), OWN_PRESENCE_HEARTBEAT_MS);
+        this.startDnd(client);
         const selfId = client.getUserId();
         client.on(UserEvent.Presence, (_event, user) => {
             if (user.userId !== selfId) return;
@@ -88,14 +142,92 @@ export class OwnPresenceController {
 
     /** Stop the heartbeat and drop a pending re-read. Idempotent. */
     public stop(): void {
+        this.detachDndListener?.();
+        this.detachDndListener = null;
+        this.accountDnd = null;
+        this.recomputeDnd();
         this.refreshTask.clear();
         if (this.heartbeat !== null) clearInterval(this.heartbeat);
         this.heartbeat = null;
     }
 
     public setDoNotDisturb(enabled: boolean): void {
+        this.localDnd = enabled;
         this.ctx.storage.setItem(DND_KEY, enabled);
-        this.dnd.set(enabled);
+        if (this.dndSync.get()) void this.publishDndAccount(enabled);
+        this.recomputeDnd();
+    }
+
+    public setDoNotDisturbSync(enabled: boolean): void {
+        this.ctx.storage.setItem(DND_SYNC_KEY, enabled);
+        this.dndSync.set(enabled);
+        // Joining sync with nothing on the account yet: our own switch becomes it.
+        if (enabled && this.accountDnd === null && this.localDnd) void this.publishDndAccount(true);
+        this.recomputeDnd();
+    }
+
+    /** Read the account's value, follow other devices, and settle what we advertise. */
+    private startDnd(client: MatrixClient): void {
+        this.detachDndListener?.();
+        const event = (client as unknown as AccountDataReader).getAccountData(DND_ACCOUNT_KEY);
+        this.accountDnd = event ? parseDndAccount(event.getContent()) : null;
+        const listener = (changed: MatrixEvent): void => {
+            if (changed.getType() !== DND_ACCOUNT_KEY) return;
+            const next = parseDndAccount(changed.getContent());
+            // An older write (a slow echo, a device with a stale clock) never
+            // overrides a newer value we already hold.
+            if (next === null || (this.accountDnd !== null && next.updatedAt < this.accountDnd.updatedAt)) return;
+            this.accountDnd = next;
+            this.recomputeDnd();
+        };
+        client.on(ClientEvent.AccountData, listener);
+        this.detachDndListener = () => client.off(ClientEvent.AccountData, listener);
+        this.recomputeDnd();
+    }
+
+    /** What applies now: the account's value while syncing, else this device's. */
+    private recomputeDnd(): void {
+        const effective = this.dndSync.get() && this.accountDnd !== null ? this.accountDnd.enabled : this.localDnd;
+        this.dnd.set(effective);
+        void this.syncAdvertised(effective);
+    }
+
+    private async publishDndAccount(enabled: boolean): Promise<void> {
+        const client = this.ctx.matrix();
+        if (!client) return;
+        // Two writes in the same millisecond must still order deterministically.
+        const updatedAt = Math.max(Date.now(), (this.accountDnd?.updatedAt ?? 0) + 1);
+        const deviceId = this.ctx.session()?.deviceId ?? "";
+        if (deviceId === "") return;
+        this.accountDnd = { enabled, updatedAt, deviceId };
+        this.recomputeDnd();
+        try {
+            await (client as unknown as AccountDataReader).setAccountDataRaw(DND_ACCOUNT_KEY, {
+                v: 1,
+                enabled,
+                updatedAt,
+                deviceId,
+            });
+        } catch (error) {
+            console.error("[tumult] syncing Do Not Disturb failed", error);
+        }
+    }
+
+    /** Write the public presence-mode field only when it differs from our last write. */
+    private async syncAdvertised(effective: boolean): Promise<void> {
+        if (!this.advertise || !this.ctx.matrix()) return;
+        const last = this.advertising ?? this.ctx.storage.getItem<boolean>(DND_ADVERTISED_KEY) === true;
+        if (last === effective) return;
+        // Claim the target before awaiting so two recomputes in a row write once.
+        this.advertising = effective;
+        try {
+            await this.advertise(effective);
+            this.ctx.storage.setItem(DND_ADVERTISED_KEY, effective);
+        } catch (error) {
+            this.advertising = null;
+            // Unsupported or transient: stay quiet and retry on the next change/start.
+            console.warn("[tumult] advertising Do Not Disturb failed", error);
+        }
     }
 
     /**
@@ -127,6 +259,11 @@ export class OwnPresenceController {
     public forget(): void {
         this.ctx.storage.removeItem(PRESENCE_KEY);
         this.ctx.storage.removeItem(DND_KEY);
+        this.ctx.storage.removeItem(DND_SYNC_KEY);
+        this.ctx.storage.removeItem(DND_ADVERTISED_KEY);
+        this.localDnd = false;
+        this.accountDnd = null;
+        this.dndSync.set(true);
         this.dnd.set(false);
     }
 

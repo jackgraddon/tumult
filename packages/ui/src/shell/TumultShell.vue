@@ -78,6 +78,7 @@ import SettingsDialog from "../settings/SettingsDialog.vue";
 import PluginsTab from "../settings/PluginsTab.vue";
 import AppearanceTab from "../settings/AppearanceTab.vue";
 import VoiceTab from "../settings/VoiceTab.vue";
+import NotificationsTab from "../settings/NotificationsTab.vue";
 import ThemesTab from "../settings/ThemesTab.vue";
 import AccountPage from "../settings/AccountPage.vue";
 import SecurityPage from "../settings/SecurityPage.vue";
@@ -508,6 +509,14 @@ if (desktopUpdater) {
         priority: 7,
     });
 }
+
+plugins.addSettingsTab({
+    id: "cc.jackg.tumult.notifications",
+    title: "Notifications",
+    component: NotificationsTab,
+    section: "app",
+    priority: 4,
+});
 
 // Microphone processing only means something where native voice is on.
 if (props.client.supportsVoice()) {
