@@ -33,7 +33,7 @@ import { Component, ComputedRef, InjectionKey, Ref } from 'vue';
  * against this at install (see `@tumult/ui`'s `checkManifestCompatibility`),
  * so it must stay a value module: nothing in it may import the SDK.
  */
-export declare const CONTRACT_VERSION = "1.15.0";
+export declare const CONTRACT_VERSION = "1.16.0";
 /** Cancels a subscription created by {@link Subscribable.subscribe}. */
 export interface Subscription {
 	unsubscribe(): void;
@@ -662,6 +662,39 @@ export interface EncryptedAttachment {
 	/** Version string (currently `"v2"`). */
 	v: string;
 }
+interface UrlPreview {
+	/** The link this preview describes (the one in the message body). */
+	url: string;
+	/** `og:site_name`, or null. */
+	siteName: string | null;
+	/** `og:title`, or null. A preview with neither title nor description is not returned. */
+	title: string | null;
+	/** `og:description`, or null. */
+	description: string | null;
+	/** The thumbnail, or null when the page names none the server could fetch. */
+	image: UrlPreviewImage | null;
+}
+interface UrlPreviewImage {
+	/** `mxc://` URI — resolve with `resolveMedia()`; for an encrypted thumbnail, the ciphertext's (use `file`). */
+	mxc: string;
+	/** Encrypted thumbnail of a send-side preview in an E2EE room; resolve with `resolveEncryptedMedia()`. */
+	file: EncryptedAttachment | null;
+	/** Intrinsic size, or null when unknown. */
+	width: number | null;
+	height: number | null;
+}
+interface UrlPreviewRequest {
+	/** An absolute http(s) URL. Anything else answers null with no request. */
+	url: string;
+	/** The room the link was seen in: it decides the encryption gate. */
+	roomId: string;
+	/**
+	 * Allow a request for a link seen in an ENCRYPTED room. Off by default:
+	 * the preview API hands the URL to the homeserver in the clear, which an
+	 * end-to-end encrypted room exists to avoid (Element disables it there too).
+	 */
+	allowEncrypted?: boolean;
+}
 interface OutgoingAttachment {
 	file: File | Blob;
 	/** Filename on the event; defaults to `File.name`, else `"file"`. */
@@ -990,6 +1023,16 @@ export interface ChatClient {
 	 * and decrypts it. Typically a `blob:` URL. Rejects on failure.
 	 */
 	resolveEncryptedMedia(file: EncryptedAttachment): Promise<string>;
+	/**
+	 * A link preview from the homeserver's URL preview API
+	 * (`/_matrix/client/v1/media/preview_url`, authenticated media), or null
+	 * when there is none to show. Never rejects: a failure is "no preview".
+	 * Answers are cached per URL for the session; a 4xx is remembered as
+	 * "none", a network error or 5xx may be asked again later. Refuses —
+	 * without a request — a non-http(s) URL, and a room that is encrypted
+	 * unless `allowEncrypted` is set.
+	 */
+	urlPreview(request: UrlPreviewRequest): Promise<UrlPreview | null>;
 	/**
 	 * Request browser notification permission from the user.
 	 *
