@@ -65,8 +65,8 @@ describe("buildCallStrip", () => {
             ROOM,
             voice({
                 participants: [
-                    { userId: SELF, deviceId: "A", speaking: false, muted: true, camera: false, screen: false, screenAudio: false },
-                    { userId: "@alice:example.com", deviceId: "B", speaking: true, muted: false, camera: false, screen: false, screenAudio: false },
+                    { userId: SELF, deviceId: "A", speaking: false, muted: true, camera: false, screen: false, screenAudio: false, undecryptable: false },
+                    { userId: "@alice:example.com", deviceId: "B", speaking: true, muted: false, camera: false, screen: false, screenAudio: false, undecryptable: false },
                 ],
             }),
             // The membership feed may lag; the session wins.
@@ -104,8 +104,8 @@ describe("buildCallStrip", () => {
             ROOM,
             voice({
                 participants: [
-                    { userId: "@alice:example.com", deviceId: "A", speaking: false, muted: true, camera: false, screen: false, screenAudio: false },
-                    { userId: "@alice:example.com", deviceId: "B", speaking: true, muted: false, camera: false, screen: false, screenAudio: false },
+                    { userId: "@alice:example.com", deviceId: "A", speaking: false, muted: true, camera: false, screen: false, screenAudio: false, undecryptable: false },
+                    { userId: "@alice:example.com", deviceId: "B", speaking: true, muted: false, camera: false, screen: false, screenAudio: false, undecryptable: false },
                 ],
             }),
             {},

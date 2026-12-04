@@ -27,6 +27,8 @@ interface Tile {
     speaking: boolean;
     /** For a screen: whether it carries audio. */
     audio: boolean;
+    /** Their media cannot be decrypted, so the picture is not to be trusted to be real. */
+    undecryptable: boolean;
 }
 
 const tiles = computed<Tile[]>(() => {
@@ -35,7 +37,7 @@ const tiles = computed<Tile[]>(() => {
     const out: Tile[] = [];
     for (const p of view.participants) {
         for (const source of ["screen", "camera"] as const) {
-            if (p[source]) out.push({ key: `${p.userId}:${p.deviceId}:${source}`, userId: p.userId, deviceId: p.deviceId, source, speaking: p.speaking, audio: p.screenAudio });
+            if (p[source]) out.push({ key: `${p.userId}:${p.deviceId}:${source}`, userId: p.userId, deviceId: p.deviceId, source, speaking: p.speaking, audio: p.screenAudio, undecryptable: p.undecryptable });
         }
     }
     return out;
@@ -140,6 +142,7 @@ function label(tile: Tile): string {
                 :label="label(tile)"
                 :speaking="tile.speaking"
                 :audio="tile.audio"
+                :undecryptable="tile.undecryptable"
                 :spotlit="isInSpotlight(tile)"
                 @toggle="toggle(tile)"
             />
@@ -155,6 +158,7 @@ function label(tile: Tile): string {
                 :label="label(tile)"
                 :speaking="tile.speaking"
                 :audio="tile.audio"
+                :undecryptable="tile.undecryptable"
                 :spotlit="false"
                 @toggle="toggle(tile)"
             />

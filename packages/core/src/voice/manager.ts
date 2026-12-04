@@ -520,7 +520,7 @@ function stateOf(snapshot: MediaSnapshot): VoiceView["state"] {
 
 function toParticipant(p: MediaSnapshot["participants"][number]): VoiceParticipant {
     const { userId, deviceId } = parseIdentity(p.identity);
-    return { userId, deviceId, speaking: p.speaking, muted: p.muted, camera: p.camera, screen: p.screen, screenAudio: p.screenAudio };
+    return { userId, deviceId, speaking: p.speaking, muted: p.muted, camera: p.camera, screen: p.screen, screenAudio: p.screenAudio, undecryptable: p.undecryptable };
 }
 
 /**

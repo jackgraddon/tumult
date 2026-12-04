@@ -20,6 +20,8 @@ const props = defineProps<{
     spotlit: boolean;
     /** A screen tile only: whether the share carries audio. Ignored for a camera. */
     audio?: boolean;
+    /** Their frames fail to decrypt: say so over the (black) picture. */
+    undecryptable?: boolean;
 }>();
 
 defineEmits<{ toggle: [] }>();
@@ -42,6 +44,7 @@ onBeforeUnmount(() => {
         class="tumult-voice-tile"
         :data-source="source"
         :data-speaking="speaking ? 'true' : undefined"
+        :data-undecryptable="undecryptable ? 'true' : undefined"
         :aria-pressed="spotlit"
         :aria-label="`${label}: ${spotlit ? 'remove from spotlight' : 'spotlight'}`"
         :title="spotlit ? 'Click to shrink' : 'Click to enlarge'"
@@ -49,6 +52,12 @@ onBeforeUnmount(() => {
     >
         <!-- Muted: audio plays through its own elements, so a sound here would double it. -->
         <video ref="video" class="tumult-voice-tile-video" autoplay playsinline muted />
+        <!-- A missing frame key renders as black video and silence with no error
+             anywhere else, so the tile names the cause. -->
+        <span v-if="undecryptable" class="tumult-voice-tile-locked" role="status">
+            <Icon name="alert" />
+            <span>Can't decrypt {{ label }}'s {{ source === "screen" ? "screen" : "video" }}</span>
+        </span>
         <span class="tumult-voice-tile-label">
             <!-- A silent share is common (Safari captures none; Chromium only a tab
                  with "share audio" ticked), so it is stated rather than left to guess. -->
@@ -108,6 +117,23 @@ onBeforeUnmount(() => {
     font-size: var(--text-xs);
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+.tumult-voice-tile-locked {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    padding: var(--space-3);
+    background: var(--surface-overlay);
+    color: var(--warning);
+    font-size: var(--text-sm);
+    text-align: center;
+}
+.tumult-voice-tile[data-undecryptable="true"] {
+    border-color: var(--warning);
 }
 .tumult-voice-tile-silent {
     display: inline-flex;

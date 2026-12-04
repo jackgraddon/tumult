@@ -14,7 +14,7 @@
  * against this at install (see `@tumult/ui`'s `checkManifestCompatibility`),
  * so it must stay a value module: nothing in it may import the SDK.
  */
-export const CONTRACT_VERSION = "1.13.0";
+export const CONTRACT_VERSION = "1.14.0";
 
 /** Cancels a subscription created by {@link Subscribable.subscribe}. */
 export interface Subscription {
@@ -558,6 +558,13 @@ export interface VoiceParticipant {
      * so a silent share is normal and must be shown, not guessed at.
      */
     screenAudio: boolean;
+    /**
+     * Their media reached us but could not be decrypted: we are missing their
+     * frame key (or hold a wrong one), so what they send shows as black video and
+     * silence with nothing else to explain it. Never true for ourselves. It clears
+     * when a new key for them arrives, and returns if frames still fail.
+     */
+    undecryptable: boolean;
 }
 
 /**
