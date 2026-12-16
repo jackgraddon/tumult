@@ -2,6 +2,7 @@ import { computed, inject, onScopeDispose, shallowRef, watch, type Component, ty
 import type { ChatClient, Subscription } from "@tumult/core";
 import { ACTIVITY_FIELD_KEY } from "@tumult/core/contract";
 
+import { isExpired, parseActivity } from "../activity/document.ts";
 import { ContributionList } from "../plugins/contributions.ts";
 import type { Disposable } from "../plugins/types.ts";
 
@@ -161,7 +162,38 @@ export function useActivity(userId: () => string): ComputedRef<ResolvedActivity 
         },
         { immediate: true },
     );
-    onScopeDispose(release);
+    // Expired documents read as absent. A timer re-evaluates at the soonest
+    // expiry so a mounted row clears without a refetch.
+    const now = shallowRef(Date.now());
+    let expiryTimer: ReturnType<typeof setTimeout> | null = null;
+    watch(
+        values,
+        (map) => {
+            if (expiryTimer !== null) clearTimeout(expiryTimer);
+            expiryTimer = null;
+            now.value = Date.now();
+            let soonest = Infinity;
+            for (const value of map.values()) {
+                const expiresAt = (value as { expiresAt?: unknown } | null)?.expiresAt;
+                if (typeof expiresAt === "number" && expiresAt > now.value) soonest = Math.min(soonest, expiresAt);
+            }
+            if (soonest !== Infinity) {
+                expiryTimer = setTimeout(() => (now.value = Date.now()), Math.min(soonest - now.value + 50, 2 ** 31 - 1));
+            }
+        },
+        { immediate: true },
+    );
+    onScopeDispose(() => {
+        release();
+        if (expiryTimer !== null) clearTimeout(expiryTimer);
+    });
 
-    return computed(() => registry.resolve(values.value));
+    return computed(() => {
+        const live = new Map<string, unknown>();
+        for (const [key, value] of values.value) {
+            const doc = key === ACTIVITY_FIELD_KEY ? parseActivity(value) : null;
+            live.set(key, doc && isExpired(doc, now.value) ? null : value);
+        }
+        return registry.resolve(live);
+    });
 }

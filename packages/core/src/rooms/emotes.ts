@@ -45,7 +45,8 @@ export function emotesFromContent(content: Readonly<Record<string, unknown>>): E
         const tag = match[0];
         if (!/\bdata-mx-emoticon\b/.test(tag)) continue;
         const src = /\bsrc="([^"]*)"/.exec(tag)?.[1] ?? "";
-        const title = /\btitle="([^"]*)"/.exec(tag)?.[1] ?? "";
+        // MSC2545 writes the title as `:name:`; tolerate a bare name too.
+        const title = (/\btitle="([^"]*)"/.exec(tag)?.[1] ?? "").replace(/^:|:$/g, "");
         const alt = /\balt="([^"]*)"/.exec(tag)?.[1] ?? "";
         if (!src.startsWith("mxc://") || !SHORTCODE.test(title) || seen.has(title)) continue;
         seen.add(title);
@@ -87,7 +88,7 @@ export function formatEmoteBody(body: string, emotes: readonly EmoteRef[]): stri
         // client overrides it at render time from a theme token.
         return (
             `<img data-mx-emoticon src="${escapeHtml(emote.url)}"` +
-            ` alt="${escapeHtml(alt)}" title="${escapeHtml(name)}" height="32" />`
+            ` alt="${escapeHtml(alt)}" title=":${escapeHtml(name)}:" height="32" />`
         );
     });
     return replaced ? formatted : null;

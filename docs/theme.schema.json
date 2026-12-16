@@ -181,7 +181,11 @@
                 },
                 "prim-font-sans": {
                     "type": "string",
-                    "description": "UI font stack."
+                    "description": "UI text font stack, without emoji or a generic family (`font-sans` appends the emoji stack, which ends in one)."
+                },
+                "prim-font-emoji": {
+                    "type": "string",
+                    "description": "Emoji font stack: \"Apple Color Emoji\" where installed (Apple platforms), else the bundled \"Tumult Emoji\" (Noto Color Emoji, COLRv1), then system emoji fallbacks and a generic family."
                 },
                 "prim-font-mono": {
                     "type": "string",
@@ -569,7 +573,11 @@
                 },
                 "font-sans": {
                     "type": "string",
-                    "description": "UI font."
+                    "description": "UI font. The built-in theme composes it as the text stack followed by `font-emoji`, so a theme that replaces it should end it with `var(--font-emoji)` to keep emoji."
+                },
+                "font-emoji": {
+                    "type": "string",
+                    "description": "Emoji font. Defaults to Apple Color Emoji on Apple platforms and the bundled \"Tumult Emoji\" (Noto Color Emoji, COLRv1) elsewhere; name an installed family to use it instead. Themes cannot load fonts, so keep a fallback after it."
                 },
                 "font-mono": {
                     "type": "string",
@@ -713,7 +721,7 @@
                 },
                 "verified-badge-size": {
                     "type": "string",
-                    "description": "Verified-identity shield (replaces the presence dot)."
+                    "description": "Verified-identity shield (replaces the presence dot). Its slot is always the dot's width, so rows line up with or without it."
                 },
                 "border-width": {
                     "type": "string",
@@ -811,6 +819,10 @@
                     "type": "string",
                     "description": "Dialog width before viewport clamp."
                 },
+                "layout-bottom-bar-height": {
+                    "type": "string",
+                    "description": "Height of the bottom band: the user bar and the composer's input row share it, so their top edges line up."
+                },
                 "layout-voice-stage-height": {
                     "type": "string",
                     "description": "Height of the video stage above the timeline. Tiles are fitted inside it, never scrolled."
@@ -881,7 +893,7 @@
                 },
                 "userbar-height": {
                     "type": "string",
-                    "description": "User bar height."
+                    "description": "User bar height (top border included)."
                 },
                 "userbar-padding-x": {
                     "type": "string",
@@ -995,6 +1007,42 @@
                     "type": "string",
                     "description": "Inline audio max width."
                 },
+                "link-preview-bg": {
+                    "type": "string",
+                    "description": "Link preview card background."
+                },
+                "link-preview-border": {
+                    "type": "string",
+                    "description": "Link preview card outline."
+                },
+                "link-preview-accent": {
+                    "type": "string",
+                    "description": "Link preview card leading accent bar."
+                },
+                "link-preview-accent-width": {
+                    "type": "string",
+                    "description": "Link preview card leading accent bar width."
+                },
+                "link-preview-radius": {
+                    "type": "string",
+                    "description": "Link preview card and thumbnail corner radius."
+                },
+                "link-preview-padding": {
+                    "type": "string",
+                    "description": "Link preview card padding."
+                },
+                "link-preview-gap": {
+                    "type": "string",
+                    "description": "Gap between a link preview's site, title, description and thumbnail."
+                },
+                "link-preview-max-width": {
+                    "type": "string",
+                    "description": "Link preview card max width."
+                },
+                "link-preview-image-max-height": {
+                    "type": "string",
+                    "description": "Link preview thumbnail max height."
+                },
                 "composer-bg": {
                     "type": "string",
                     "description": "Composer background."
@@ -1006,6 +1054,10 @@
                 "composer-input-border": {
                     "type": "string",
                     "description": "Composer input border."
+                },
+                "composer-row-height": {
+                    "type": "string",
+                    "description": "Minimum height of the composer's input row, top border included; matches the user bar by default."
                 },
                 "composer-attachment-width": {
                     "type": "string",
@@ -1277,7 +1329,47 @@
                 },
                 "emoji-picker-cell-size": {
                     "type": "string",
-                    "description": "One emoji cell's square side in the picker grid."
+                    "description": "Minimum side of one square emoji cell in the picker grid."
+                },
+                "emoji-picker-glyph-size": {
+                    "type": "string",
+                    "description": "Size of one emoji (or custom emote) inside a picker cell."
+                },
+                "emoji-picker-preview-size": {
+                    "type": "string",
+                    "description": "Size of the highlighted emoji in the picker's preview footer."
+                },
+                "emoji-pack-dialog-width": {
+                    "type": "string",
+                    "description": "Width of the room emoji-pack manager dialog before viewport clamp."
+                },
+                "emoji-pack-list-width": {
+                    "type": "string",
+                    "description": "Width of the pack list column in the emoji-pack manager."
+                },
+                "emoji-pack-tile-width": {
+                    "type": "string",
+                    "description": "Minimum width of one image tile in the emoji-pack editor grid."
+                },
+                "emoji-pack-image-size": {
+                    "type": "string",
+                    "description": "Side of one emote preview in the emoji-pack editor."
+                },
+                "emoji-personal-pack-min-height": {
+                    "type": "string",
+                    "description": "Minimum height of the personal emoji pack editor on the Emoji settings page."
+                },
+                "reaction-glyph-size": {
+                    "type": "string",
+                    "description": "Size of the emoji or custom emote inside a reaction chip."
+                },
+                "sticker-size": {
+                    "type": "string",
+                    "description": "Side of the box a sticker message is drawn in (it keeps its aspect inside)."
+                },
+                "sticker-picker-cell-size": {
+                    "type": "string",
+                    "description": "Side of one sticker tile in the sticker picker."
                 },
                 "emoji-suggestion-max-height": {
                     "type": "string",
@@ -1450,7 +1542,11 @@
                     },
                     "prim-font-sans": {
                         "type": "string",
-                        "description": "UI font stack."
+                        "description": "UI text font stack, without emoji or a generic family (`font-sans` appends the emoji stack, which ends in one)."
+                    },
+                    "prim-font-emoji": {
+                        "type": "string",
+                        "description": "Emoji font stack: \"Apple Color Emoji\" where installed (Apple platforms), else the bundled \"Tumult Emoji\" (Noto Color Emoji, COLRv1), then system emoji fallbacks and a generic family."
                     },
                     "prim-font-mono": {
                         "type": "string",
@@ -1838,7 +1934,11 @@
                     },
                     "font-sans": {
                         "type": "string",
-                        "description": "UI font."
+                        "description": "UI font. The built-in theme composes it as the text stack followed by `font-emoji`, so a theme that replaces it should end it with `var(--font-emoji)` to keep emoji."
+                    },
+                    "font-emoji": {
+                        "type": "string",
+                        "description": "Emoji font. Defaults to Apple Color Emoji on Apple platforms and the bundled \"Tumult Emoji\" (Noto Color Emoji, COLRv1) elsewhere; name an installed family to use it instead. Themes cannot load fonts, so keep a fallback after it."
                     },
                     "font-mono": {
                         "type": "string",
@@ -1982,7 +2082,7 @@
                     },
                     "verified-badge-size": {
                         "type": "string",
-                        "description": "Verified-identity shield (replaces the presence dot)."
+                        "description": "Verified-identity shield (replaces the presence dot). Its slot is always the dot's width, so rows line up with or without it."
                     },
                     "border-width": {
                         "type": "string",
@@ -2080,6 +2180,10 @@
                         "type": "string",
                         "description": "Dialog width before viewport clamp."
                     },
+                    "layout-bottom-bar-height": {
+                        "type": "string",
+                        "description": "Height of the bottom band: the user bar and the composer's input row share it, so their top edges line up."
+                    },
                     "layout-voice-stage-height": {
                         "type": "string",
                         "description": "Height of the video stage above the timeline. Tiles are fitted inside it, never scrolled."
@@ -2150,7 +2254,7 @@
                     },
                     "userbar-height": {
                         "type": "string",
-                        "description": "User bar height."
+                        "description": "User bar height (top border included)."
                     },
                     "userbar-padding-x": {
                         "type": "string",
@@ -2264,6 +2368,42 @@
                         "type": "string",
                         "description": "Inline audio max width."
                     },
+                    "link-preview-bg": {
+                        "type": "string",
+                        "description": "Link preview card background."
+                    },
+                    "link-preview-border": {
+                        "type": "string",
+                        "description": "Link preview card outline."
+                    },
+                    "link-preview-accent": {
+                        "type": "string",
+                        "description": "Link preview card leading accent bar."
+                    },
+                    "link-preview-accent-width": {
+                        "type": "string",
+                        "description": "Link preview card leading accent bar width."
+                    },
+                    "link-preview-radius": {
+                        "type": "string",
+                        "description": "Link preview card and thumbnail corner radius."
+                    },
+                    "link-preview-padding": {
+                        "type": "string",
+                        "description": "Link preview card padding."
+                    },
+                    "link-preview-gap": {
+                        "type": "string",
+                        "description": "Gap between a link preview's site, title, description and thumbnail."
+                    },
+                    "link-preview-max-width": {
+                        "type": "string",
+                        "description": "Link preview card max width."
+                    },
+                    "link-preview-image-max-height": {
+                        "type": "string",
+                        "description": "Link preview thumbnail max height."
+                    },
                     "composer-bg": {
                         "type": "string",
                         "description": "Composer background."
@@ -2275,6 +2415,10 @@
                     "composer-input-border": {
                         "type": "string",
                         "description": "Composer input border."
+                    },
+                    "composer-row-height": {
+                        "type": "string",
+                        "description": "Minimum height of the composer's input row, top border included; matches the user bar by default."
                     },
                     "composer-attachment-width": {
                         "type": "string",
@@ -2546,7 +2690,47 @@
                     },
                     "emoji-picker-cell-size": {
                         "type": "string",
-                        "description": "One emoji cell's square side in the picker grid."
+                        "description": "Minimum side of one square emoji cell in the picker grid."
+                    },
+                    "emoji-picker-glyph-size": {
+                        "type": "string",
+                        "description": "Size of one emoji (or custom emote) inside a picker cell."
+                    },
+                    "emoji-picker-preview-size": {
+                        "type": "string",
+                        "description": "Size of the highlighted emoji in the picker's preview footer."
+                    },
+                    "emoji-pack-dialog-width": {
+                        "type": "string",
+                        "description": "Width of the room emoji-pack manager dialog before viewport clamp."
+                    },
+                    "emoji-pack-list-width": {
+                        "type": "string",
+                        "description": "Width of the pack list column in the emoji-pack manager."
+                    },
+                    "emoji-pack-tile-width": {
+                        "type": "string",
+                        "description": "Minimum width of one image tile in the emoji-pack editor grid."
+                    },
+                    "emoji-pack-image-size": {
+                        "type": "string",
+                        "description": "Side of one emote preview in the emoji-pack editor."
+                    },
+                    "emoji-personal-pack-min-height": {
+                        "type": "string",
+                        "description": "Minimum height of the personal emoji pack editor on the Emoji settings page."
+                    },
+                    "reaction-glyph-size": {
+                        "type": "string",
+                        "description": "Size of the emoji or custom emote inside a reaction chip."
+                    },
+                    "sticker-size": {
+                        "type": "string",
+                        "description": "Side of the box a sticker message is drawn in (it keeps its aspect inside)."
+                    },
+                    "sticker-picker-cell-size": {
+                        "type": "string",
+                        "description": "Side of one sticker tile in the sticker picker."
                     },
                     "emoji-suggestion-max-height": {
                         "type": "string",
@@ -2720,7 +2904,11 @@
                     },
                     "prim-font-sans": {
                         "type": "string",
-                        "description": "UI font stack."
+                        "description": "UI text font stack, without emoji or a generic family (`font-sans` appends the emoji stack, which ends in one)."
+                    },
+                    "prim-font-emoji": {
+                        "type": "string",
+                        "description": "Emoji font stack: \"Apple Color Emoji\" where installed (Apple platforms), else the bundled \"Tumult Emoji\" (Noto Color Emoji, COLRv1), then system emoji fallbacks and a generic family."
                     },
                     "prim-font-mono": {
                         "type": "string",
@@ -3108,7 +3296,11 @@
                     },
                     "font-sans": {
                         "type": "string",
-                        "description": "UI font."
+                        "description": "UI font. The built-in theme composes it as the text stack followed by `font-emoji`, so a theme that replaces it should end it with `var(--font-emoji)` to keep emoji."
+                    },
+                    "font-emoji": {
+                        "type": "string",
+                        "description": "Emoji font. Defaults to Apple Color Emoji on Apple platforms and the bundled \"Tumult Emoji\" (Noto Color Emoji, COLRv1) elsewhere; name an installed family to use it instead. Themes cannot load fonts, so keep a fallback after it."
                     },
                     "font-mono": {
                         "type": "string",
@@ -3252,7 +3444,7 @@
                     },
                     "verified-badge-size": {
                         "type": "string",
-                        "description": "Verified-identity shield (replaces the presence dot)."
+                        "description": "Verified-identity shield (replaces the presence dot). Its slot is always the dot's width, so rows line up with or without it."
                     },
                     "border-width": {
                         "type": "string",
@@ -3350,6 +3542,10 @@
                         "type": "string",
                         "description": "Dialog width before viewport clamp."
                     },
+                    "layout-bottom-bar-height": {
+                        "type": "string",
+                        "description": "Height of the bottom band: the user bar and the composer's input row share it, so their top edges line up."
+                    },
                     "layout-voice-stage-height": {
                         "type": "string",
                         "description": "Height of the video stage above the timeline. Tiles are fitted inside it, never scrolled."
@@ -3420,7 +3616,7 @@
                     },
                     "userbar-height": {
                         "type": "string",
-                        "description": "User bar height."
+                        "description": "User bar height (top border included)."
                     },
                     "userbar-padding-x": {
                         "type": "string",
@@ -3534,6 +3730,42 @@
                         "type": "string",
                         "description": "Inline audio max width."
                     },
+                    "link-preview-bg": {
+                        "type": "string",
+                        "description": "Link preview card background."
+                    },
+                    "link-preview-border": {
+                        "type": "string",
+                        "description": "Link preview card outline."
+                    },
+                    "link-preview-accent": {
+                        "type": "string",
+                        "description": "Link preview card leading accent bar."
+                    },
+                    "link-preview-accent-width": {
+                        "type": "string",
+                        "description": "Link preview card leading accent bar width."
+                    },
+                    "link-preview-radius": {
+                        "type": "string",
+                        "description": "Link preview card and thumbnail corner radius."
+                    },
+                    "link-preview-padding": {
+                        "type": "string",
+                        "description": "Link preview card padding."
+                    },
+                    "link-preview-gap": {
+                        "type": "string",
+                        "description": "Gap between a link preview's site, title, description and thumbnail."
+                    },
+                    "link-preview-max-width": {
+                        "type": "string",
+                        "description": "Link preview card max width."
+                    },
+                    "link-preview-image-max-height": {
+                        "type": "string",
+                        "description": "Link preview thumbnail max height."
+                    },
                     "composer-bg": {
                         "type": "string",
                         "description": "Composer background."
@@ -3545,6 +3777,10 @@
                     "composer-input-border": {
                         "type": "string",
                         "description": "Composer input border."
+                    },
+                    "composer-row-height": {
+                        "type": "string",
+                        "description": "Minimum height of the composer's input row, top border included; matches the user bar by default."
                     },
                     "composer-attachment-width": {
                         "type": "string",
@@ -3816,7 +4052,47 @@
                     },
                     "emoji-picker-cell-size": {
                         "type": "string",
-                        "description": "One emoji cell's square side in the picker grid."
+                        "description": "Minimum side of one square emoji cell in the picker grid."
+                    },
+                    "emoji-picker-glyph-size": {
+                        "type": "string",
+                        "description": "Size of one emoji (or custom emote) inside a picker cell."
+                    },
+                    "emoji-picker-preview-size": {
+                        "type": "string",
+                        "description": "Size of the highlighted emoji in the picker's preview footer."
+                    },
+                    "emoji-pack-dialog-width": {
+                        "type": "string",
+                        "description": "Width of the room emoji-pack manager dialog before viewport clamp."
+                    },
+                    "emoji-pack-list-width": {
+                        "type": "string",
+                        "description": "Width of the pack list column in the emoji-pack manager."
+                    },
+                    "emoji-pack-tile-width": {
+                        "type": "string",
+                        "description": "Minimum width of one image tile in the emoji-pack editor grid."
+                    },
+                    "emoji-pack-image-size": {
+                        "type": "string",
+                        "description": "Side of one emote preview in the emoji-pack editor."
+                    },
+                    "emoji-personal-pack-min-height": {
+                        "type": "string",
+                        "description": "Minimum height of the personal emoji pack editor on the Emoji settings page."
+                    },
+                    "reaction-glyph-size": {
+                        "type": "string",
+                        "description": "Size of the emoji or custom emote inside a reaction chip."
+                    },
+                    "sticker-size": {
+                        "type": "string",
+                        "description": "Side of the box a sticker message is drawn in (it keeps its aspect inside)."
+                    },
+                    "sticker-picker-cell-size": {
+                        "type": "string",
+                        "description": "Side of one sticker tile in the sticker picker."
                     },
                     "emoji-suggestion-max-height": {
                         "type": "string",

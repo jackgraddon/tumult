@@ -7,6 +7,12 @@ const TICK_MS = 30_000;
 const SLOW_EVERY = 5;
 /** Cap on how long a poll wave waits before committing whatever has arrived. */
 const FLUSH_MS = 1_000;
+/** At most this many presence requests in flight at once. */
+const MAX_IN_FLIGHT = 8;
+/** Consecutive failures before a user's last answer is replaced by `unknown`. */
+const FAILURES_BEFORE_UNKNOWN = 3;
+/** Pause after a 429 that names no retry time. */
+const DEFAULT_BACKOFF_MS = 30_000;
 
 /**
  * Read the whole answer of one `GET /presence/:user/status`.
@@ -33,6 +39,7 @@ function toPresenceInput(userId: string, body: unknown): PresenceInput {
             typeof raw.last_active_ago === "number" && Number.isFinite(raw.last_active_ago)
                 ? Date.now() - raw.last_active_ago
                 : null,
+        fetchedAt: Date.now(),
     };
 }
 
@@ -71,6 +78,8 @@ export class PresencePoller {
      * the user is looking at. Everyone else refreshes on the slow cadence.
      */
     private readonly getPriorityUserIds: (() => string[]) | undefined;
+    /** Told who is still a member of any room, so stored answers can be dropped. */
+    private readonly onPrune: ((keep: ReadonlySet<string>) => void) | undefined;
     private readonly pollers = new Map<string, Promise<void>>();
     /** Users fetched since the last commit, held while a wave is in flight. */
     private readonly pending = new Map<string, PresenceInput>();
@@ -78,6 +87,14 @@ export class PresencePoller {
     private timer: ReturnType<typeof setTimeout> | undefined;
     private stopped = false;
     private tickCount = 0;
+    private readonly queued: string[] = [];
+    private readonly failures = new Map<string, number>();
+    private backoffUntil = 0;
+    private readonly onVisibility = (): void => {
+        if (typeof document !== "undefined" && !document.hidden && this.timer !== undefined && !this.stopped) {
+            this.tick();
+        }
+    };
 
     // No parameter properties: Node's type-stripping only supports erasable syntax.
     public constructor(
@@ -85,7 +102,9 @@ export class PresencePoller {
         feed: (presence: Array<PresenceInput>) => void,
         tickMs = TICK_MS,
         getPriorityUserIds?: () => string[],
+        onPrune?: (keep: ReadonlySet<string>) => void,
     ) {
+        this.onPrune = onPrune;
         this.matrix = matrix;
         this.feed = feed;
         this.tickMs = tickMs;
@@ -95,11 +114,15 @@ export class PresencePoller {
     public start(): void {
         if (this.timer !== undefined) return;
         this.stopped = false;
+        if (typeof document !== "undefined") document.addEventListener("visibilitychange", this.onVisibility);
         this.tick();
         this.schedule();
     }
 
     public stop(): void {
+        this.stopped = true;
+        if (typeof document !== "undefined") document.removeEventListener("visibilitychange", this.onVisibility);
+        this.queued.length = 0;
         if (this.timer !== undefined) {
             clearTimeout(this.timer);
             this.timer = undefined;
@@ -126,6 +149,9 @@ export class PresencePoller {
     }
 
     public tick(): void {
+        // A hidden tab has nobody to show presence to; resume on visibility.
+        if (typeof document !== "undefined" && document.hidden) return;
+        if (Date.now() < this.backoffUntil) return;
         this.tickCount += 1;
         const priority = new Set(this.getPriorityUserIds?.() ?? []);
         for (const userId of priority) this.poll(userId);
@@ -136,16 +162,29 @@ export class PresencePoller {
         const slow =
             this.getPriorityUserIds === undefined || this.tickCount === 1 || this.tickCount % SLOW_EVERY === 0;
         if (!slow) return;
-        for (const member of this.allMembers()) {
+        const members = this.allMembers();
+        // Someone who left every room has nobody to be shown to: drop their
+        // stored answer and failure count instead of keeping them forever.
+        const keep = new Set(members.map((member) => member.userId));
+        for (const userId of priority) keep.add(userId);
+        for (const userId of [...this.failures.keys()]) if (!keep.has(userId)) this.failures.delete(userId);
+        this.onPrune?.(keep);
+        for (const member of members) {
             if (priority.has(member.userId)) continue;
             this.poll(member.userId);
         }
     }
 
     private poll(userId: string): void {
-        if (this.pollers.has(userId)) return;
+        if (this.pollers.has(userId) || this.queued.includes(userId)) return;
+        if (this.pollers.size >= MAX_IN_FLIGHT) {
+            this.queued.push(userId);
+            return;
+        }
         const promise = this.request(userId).finally(() => {
             this.pollers.delete(userId);
+            const next = this.queued.shift();
+            if (next !== undefined && !this.stopped && Date.now() >= this.backoffUntil) this.poll(next);
             // The whole wave settled: commit now rather than waiting for the cap.
             if (this.pollers.size === 0) this.flush();
         });
@@ -155,10 +194,31 @@ export class PresencePoller {
     private async request(userId: string): Promise<void> {
         try {
             const body: unknown = await this.matrix.getPresence(userId);
+            this.failures.delete(userId);
             this.pending.set(userId, toPresenceInput(userId, body));
             this.armFlush();
-        } catch {
-            // A failing request is skipped — retried on the next tick.
+        } catch (error) {
+            const e = error as { httpStatus?: number; data?: { retry_after_ms?: number } };
+            if (e.httpStatus === 429) {
+                // Rate limited: stop asking everyone until the server's window passes.
+                this.backoffUntil = Date.now() + (e.data?.retry_after_ms ?? DEFAULT_BACKOFF_MS);
+                this.queued.length = 0;
+                return;
+            }
+            // Skipped and retried next tick, but a user who keeps failing must
+            // not keep a stale "online": after a few misses they read unknown.
+            const count = (this.failures.get(userId) ?? 0) + 1;
+            this.failures.set(userId, count);
+            if (count === FAILURES_BEFORE_UNKNOWN) {
+                this.pending.set(userId, {
+                    userId,
+                    presence: "unknown",
+                    statusMessage: null,
+                    lastActiveTs: null,
+                    fetchedAt: Date.now(),
+                });
+                this.armFlush();
+            }
         }
     }
 
@@ -198,5 +258,6 @@ export class PresencePoller {
         this.stop();
         this.pollers.clear();
         this.pending.clear();
+        this.failures.clear();
     }
 }

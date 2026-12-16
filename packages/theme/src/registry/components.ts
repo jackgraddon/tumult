@@ -24,7 +24,7 @@ export const COMPONENT_TOKENS: TokenDef[] = [
     // User bar (the account panel at the bottom of the rail + room list)
     { name: "userbar-bg", tier: "component", kind: "color", value: v("surface-raised"), description: "User bar background." },
     { name: "userbar-border", tier: "component", kind: "color", value: v("border-default"), description: "User bar top border." },
-    { name: "userbar-height", tier: "component", kind: "size", description: "User bar height." },
+    { name: "userbar-height", tier: "component", kind: "size", value: v("layout-bottom-bar-height"), description: "User bar height (top border included)." },
     { name: "userbar-padding-x", tier: "component", kind: "spacing", value: v("space-2"), description: "User bar horizontal padding." },
     { name: "userbar-gap", tier: "component", kind: "spacing", value: v("space-2"), description: "Gap between the avatar and the status text." },
 
@@ -59,10 +59,22 @@ export const COMPONENT_TOKENS: TokenDef[] = [
     { name: "media-video-max-height", tier: "component", kind: "size", description: "Inline video max height." },
     { name: "media-audio-max-width", tier: "component", kind: "size", description: "Inline audio max width." },
 
+    // Link preview card (under a message's text)
+    { name: "link-preview-bg", tier: "component", kind: "color", value: v("surface-raised"), description: "Link preview card background." },
+    { name: "link-preview-border", tier: "component", kind: "color", value: v("border-default"), description: "Link preview card outline." },
+    { name: "link-preview-accent", tier: "component", kind: "color", value: v("accent"), description: "Link preview card leading accent bar." },
+    { name: "link-preview-accent-width", tier: "component", kind: "border-width", value: v("border-width-accent"), description: "Link preview card leading accent bar width." },
+    { name: "link-preview-radius", tier: "component", kind: "radius", value: v("control-radius"), description: "Link preview card and thumbnail corner radius." },
+    { name: "link-preview-padding", tier: "component", kind: "spacing", value: v("space-3"), description: "Link preview card padding." },
+    { name: "link-preview-gap", tier: "component", kind: "spacing", value: v("space-1"), description: "Gap between a link preview's site, title, description and thumbnail." },
+    { name: "link-preview-max-width", tier: "component", kind: "size", description: "Link preview card max width." },
+    { name: "link-preview-image-max-height", tier: "component", kind: "size", description: "Link preview thumbnail max height." },
+
     // Composer
     { name: "composer-bg", tier: "component", kind: "color", value: v("surface-pane"), description: "Composer background." },
     { name: "composer-input-bg", tier: "component", kind: "color", value: v("surface-inset"), description: "Composer input background." },
     { name: "composer-input-border", tier: "component", kind: "color", value: v("border-default"), description: "Composer input border." },
+    { name: "composer-row-height", tier: "component", kind: "size", value: v("layout-bottom-bar-height"), description: "Minimum height of the composer's input row, top border included; matches the user bar by default." },
     { name: "composer-attachment-width", tier: "component", kind: "size", description: "Width of one staged attachment card in the composer tray." },
     { name: "composer-attachment-thumb-height", tier: "component", kind: "size", description: "Height of a staged attachment's thumbnail / file-icon box." },
 
@@ -152,6 +164,16 @@ export const COMPONENT_TOKENS: TokenDef[] = [
     { name: "emoji-inline-size", tier: "component", kind: "size", description: "Side of one custom emote rendered inline in a message (MSC2545)." },
     { name: "emoji-picker-width", tier: "component", kind: "layout", description: "Emoji picker panel width." },
     { name: "emoji-picker-height", tier: "component", kind: "size", description: "Emoji picker panel height." },
-    { name: "emoji-picker-cell-size", tier: "component", kind: "size", description: "One emoji cell's square side in the picker grid." },
+    { name: "emoji-picker-cell-size", tier: "component", kind: "size", description: "Minimum side of one square emoji cell in the picker grid." },
+    { name: "emoji-picker-glyph-size", tier: "component", kind: "size", description: "Size of one emoji (or custom emote) inside a picker cell." },
+    { name: "emoji-picker-preview-size", tier: "component", kind: "size", description: "Size of the highlighted emoji in the picker's preview footer." },
+    { name: "emoji-pack-dialog-width", tier: "component", kind: "layout", description: "Width of the room emoji-pack manager dialog before viewport clamp." },
+    { name: "emoji-pack-list-width", tier: "component", kind: "layout", description: "Width of the pack list column in the emoji-pack manager." },
+    { name: "emoji-pack-tile-width", tier: "component", kind: "size", description: "Minimum width of one image tile in the emoji-pack editor grid." },
+    { name: "emoji-pack-image-size", tier: "component", kind: "size", description: "Side of one emote preview in the emoji-pack editor." },
+    { name: "emoji-personal-pack-min-height", tier: "component", kind: "size", description: "Minimum height of the personal emoji pack editor on the Emoji settings page." },
+    { name: "reaction-glyph-size", tier: "component", kind: "size", description: "Size of the emoji or custom emote inside a reaction chip." },
+    { name: "sticker-size", tier: "component", kind: "size", description: "Side of the box a sticker message is drawn in (it keeps its aspect inside)." },
+    { name: "sticker-picker-cell-size", tier: "component", kind: "size", description: "Side of one sticker tile in the sticker picker." },
     { name: "emoji-suggestion-max-height", tier: "component", kind: "size", description: "Height cap of the composer's inline shortcode suggestions." },
 ];

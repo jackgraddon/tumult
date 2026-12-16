@@ -22,8 +22,12 @@ import { join, resolve, sep } from "node:path";
 import { app, BrowserWindow, Menu, Tray, desktopCapturer, ipcMain, nativeImage, net, protocol, screen, session, shell } from "electron";
 import type { Session, WebContents } from "electron";
 
-import { DESKTOP_SETTINGS_IPC, UPDATER_IPC } from "../../web/src/desktop.ts";
+<<<<<<< HEAD
+import { NATIVE_QUIT_ACK_IPC, NATIVE_QUIT_IPC, UPDATER_IPC } from "../../web/src/desktop.ts";
 import type { DesktopSettings } from "../../web/src/desktop.ts";
+=======
+import { NATIVE_QUIT_ACK_IPC, NATIVE_QUIT_IPC, UPDATER_IPC } from "../../web/src/desktop.ts";
+>>>>>>> 759859b3fa460d758b17e90f08b1a1a20c26e8bf
 import type { UpdateSnapshot } from "../../../packages/ui/src/updater/bridge.ts";
 import { callbackTarget, DESKTOP_REDIRECT_URI, isAuthorizationRequest } from "./auth.ts";
 import { startDiscordIpcServer, type DiscordIpcServer } from "./discord-ipc-server.ts";
@@ -660,6 +664,32 @@ app.on("window-all-closed", () => {
     app.quit();
 });
 
+// Quitting while a producer is live must not leave its activity on the profile.
+// The window is about to go, so before it does: clear the native feed (the
+// renderer's controller publishes the clear) and give that write a short grace
+// to land. The heartbeat expiry is the backstop when it does not (crash, kill).
+const QUIT_FLUSH_GRACE_MS = 1500;
+let quitFlushed = false;
+app.on("before-quit", (event) => {
+    const windows = BrowserWindow.getAllWindows();
+    if (quitFlushed || windows.length === 0) return;
+    quitFlushed = true;
+    event.preventDefault();
+    broadcastNative(null);
+    // The renderer clears its activity and reports offline, then acks; the
+    // cap keeps a wedged page from blocking quit.
+    let done = false;
+    const finish = (): void => {
+        if (done) return;
+        done = true;
+        ipcMain.removeListener(NATIVE_QUIT_ACK_IPC, finish);
+        app.quit();
+    };
+    ipcMain.on(NATIVE_QUIT_ACK_IPC, finish);
+    for (const window of windows) window.webContents.send(NATIVE_QUIT_IPC);
+    setTimeout(finish, QUIT_FLUSH_GRACE_MS);
+});
+
 // Release both producer endpoints when the app quits: the RPC's port (so a
 // native app — or the next launch — finds it free; will-quit avoids a TIME_WAIT
 // window) and our Discord IPC socket path (so no stale socket is left behind).
@@ -667,3 +697,4 @@ app.on("will-quit", () => {
     void nativeServer?.close();
     void discordIpcServer?.close();
 });
+

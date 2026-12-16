@@ -19,7 +19,7 @@ import type { ActivityButton, ActivityDocument, ActivityMedia, ActivityType } fr
 export { ACTIVITY_FIELD_KEY };
 export type { ActivityButton, ActivityDocument, ActivityMedia, ActivityType };
 
-export const ACTIVITY_TYPES = ["playing", "listening", "watching", "custom"] as const;
+export const ACTIVITY_TYPES = ["playing", "listening", "watching", "competing", "streaming", "custom"] as const;
 
 /** The structural shape of the shell's native feed — no plugin import needed. */
 export interface NativeActivityLike {
@@ -32,6 +32,7 @@ export interface NativeActivityLike {
     endsAt?: number;
     media?: readonly ActivityMedia[];
     buttons?: readonly ActivityButton[];
+    party?: { size: number; max: number };
 }
 
 export interface ActivityInput {
@@ -44,6 +45,8 @@ export interface ActivityInput {
     endsAt?: number;
     media?: readonly ActivityMedia[];
     buttons?: readonly ActivityButton[];
+    party?: { size: number; max: number };
+    expiresAt?: number;
 }
 
 const LIMITS = {
@@ -139,6 +142,16 @@ function parseButtons(value: unknown): readonly ActivityButton[] | undefined | n
     return out.length ? out : undefined;
 }
 
+function parseParty(value: unknown): { size: number; max: number } | undefined | null {
+    if (value === undefined || value === null) return undefined;
+    if (typeof value !== "object" || Array.isArray(value)) return null;
+    const { size, max } = value as { size?: unknown; max?: unknown };
+    if (!Number.isInteger(size) || !Number.isInteger(max)) return null;
+    const s = size as number;
+    const m = max as number;
+    return s >= 1 && m >= s && m <= 1000 ? { size: s, max: m } : null;
+}
+
 function isType(value: unknown): value is ActivityType {
     return typeof value === "string" && (ACTIVITY_TYPES as readonly string[]).includes(value);
 }
@@ -157,6 +170,11 @@ export function parseActivity(value: unknown): ActivityDocument | null {
     const endsAt = validTimestamp(raw["endsAt"]);
     const media = parseMedia(raw["media"]);
     const buttons = parseButtons(raw["buttons"]);
+    const party = parseParty(raw["party"]);
+    if (party === null) return null;
+    const live = raw["live"] === true;
+    const expiresAt = validTimestamp(raw["expiresAt"]);
+    if (raw["expiresAt"] !== undefined && expiresAt === undefined) return null;
     // Empty optional strings normalize to "absent", exactly like the released
     // plugin's validator. An over-long or wrongly typed value is still refused
     // rather than silently dropped, so bad field data is never rendered.
@@ -178,7 +196,34 @@ export function parseActivity(value: unknown): ActivityDocument | null {
         ...(endsAt !== undefined ? { endsAt } : {}),
         ...(media ? { media } : {}),
         ...(buttons ? { buttons } : {}),
+        ...(party ? { party } : {}),
+        ...(live ? { live: true as const } : {}),
+        ...(expiresAt !== undefined ? { expiresAt } : {}),
     };
+}
+
+/** How long past its `endsAt` a timed activity (a track) still shows. */
+export const ENDED_GRACE_MS = 5 * 60_000;
+
+/**
+ * True once a document is over: its hard `expiresAt` passed, or its `endsAt`
+ * passed by more than {@link ENDED_GRACE_MS}. The second rule is what hides a
+ * finished track written by an older client that never stamped an expiry.
+ */
+export function isExpired(value: ActivityDocument | null | undefined, now = Date.now()): boolean {
+    if (!value) return false;
+    if (value.expiresAt !== undefined && now >= value.expiresAt) return true;
+    return value.endsAt !== undefined && now >= value.endsAt + ENDED_GRACE_MS;
+}
+
+/** How long a live native document stays valid without a heartbeat. */
+export const LIVE_ACTIVITY_TTL_MS = 3 * 60_000;
+/** How often the producing device refreshes a live document's expiry. */
+export const LIVE_ACTIVITY_HEARTBEAT_MS = 60_000;
+
+/** Stamp a native document as live, expiring `LIVE_ACTIVITY_TTL_MS` from now. */
+export function asLive(value: ActivityDocument, now = Date.now()): ActivityDocument {
+    return { ...value, live: true, expiresAt: now + LIVE_ACTIVITY_TTL_MS };
 }
 
 /** Build a document from the settings form, throwing only on a bad name. */
@@ -205,6 +250,9 @@ export function createActivity(input: ActivityInput, now = Date.now()): Activity
         ...(endsAt !== undefined ? { endsAt } : {}),
         ...(media ? { media } : {}),
         ...(buttons ? { buttons } : {}),
+        ...(input.expiresAt !== undefined && validTimestamp(input.expiresAt) !== undefined
+            ? { expiresAt: input.expiresAt }
+            : {}),
     };
 }
 
@@ -226,6 +274,8 @@ export function sameActivity(a: ActivityDocument | null, b: ActivityDocument | n
         a.emoji === b.emoji &&
         a.startedAt === b.startedAt &&
         a.endsAt === b.endsAt &&
+        a.party?.size === b.party?.size &&
+        a.party?.max === b.party?.max &&
         mediaEqual(a.media, b.media) &&
         buttonsEqual(a.buttons, b.buttons)
     );
@@ -247,6 +297,8 @@ const HEADLINES: Record<ActivityType, string> = {
     playing: "Playing",
     listening: "Listening to",
     watching: "Watching",
+    competing: "Competing in",
+    streaming: "Streaming",
     custom: "",
 };
 
@@ -262,7 +314,8 @@ export function activityStatusText(value: ActivityDocument): string {
 }
 
 export function activitySeconds(value: ActivityDocument): string {
-    return [value.details, value.state].filter((part): part is string => Boolean(part)).join(" · ");
+    const party = value.party ? `${value.party.size} of ${value.party.max}` : undefined;
+    return [value.details, value.state, party].filter((part): part is string => Boolean(part)).join(" · ");
 }
 
 /** "18d 4h" / "2h 07m" / "just now" — empty when no reliable start is known. */

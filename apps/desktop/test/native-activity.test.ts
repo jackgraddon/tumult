@@ -22,7 +22,7 @@ describe("NATIVE_ACTIVITY_TYPES", () => {
     it("is the rich-presence vocabulary a native app may push", () => {
         assert.deepEqual(
             [...NATIVE_ACTIVITY_TYPES],
-            ["playing", "listening", "watching", "custom"],
+            ["playing", "listening", "watching", "competing", "streaming", "custom"],
         );
     });
 });
@@ -75,7 +75,7 @@ describe("validateNativeActivity", () => {
     });
 
     it("rejects an unknown type and an empty or over-long name", () => {
-        assert.equal(validateNativeActivity({ type: "streaming", name: "x" }), null);
+        assert.equal(validateNativeActivity({ type: "gaming", name: "x" }), null);
         assert.equal(validateNativeActivity({ type: "playing", name: "   " }), null);
     });
 
@@ -204,7 +204,7 @@ describe("startNativeActivityServer", () => {
         const client = await connectClient(server.port);
 
         // A malformed SET is ignored: whatever was current stays current.
-        client.write(Buffer.from('{"op":"set","value":{"type":"streaming","name":"x"}}\n'));
+        client.write(Buffer.from('{"op":"set","value":{"type":"gaming","name":"x"}}\n'));
         await new Promise((resolve) => setTimeout(resolve, 20));
         assert.deepEqual(seen, [], "an invalid SET must not clear or set");
 
@@ -245,8 +245,27 @@ describe("startNativeActivityServer", () => {
         second.write(Buffer.from(`{"op":"set","value":{"type":"watching","name":"YouTube"}}\n`));
         await new Promise((resolve) => setTimeout(resolve, 50));
         second.destroy();
+        await new Promise((resolve) => setTimeout(resolve, 30));
 
         await server.close();
-        assert.deepEqual(seen, ["cleared", "YouTube"]);
+        // The producer that set YouTube dropped without a clear: its activity
+        // must not outlive its connection.
+        assert.deepEqual(seen, ["cleared", "YouTube", "cleared"]);
+    });
+
+    it("clears when the connection that set the activity drops, but not for a bystander", async () => {
+        const seen: string[] = [];
+        const server = await startNativeActivityServer({ port: 0, onActivity: (a) => seen.push(a ? a.name : "cleared") });
+        const owner = await connectClient(server.port);
+        const bystander = await connectClient(server.port);
+        owner.write(Buffer.from('{"op":"set","value":{"type":"playing","name":"Game"}}\n'));
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        bystander.destroy();
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        assert.deepEqual(seen, ["Game"], "an unrelated connection closing clears nothing");
+        owner.destroy();
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        await server.close();
+        assert.deepEqual(seen, ["Game", "cleared"]);
     });
 });

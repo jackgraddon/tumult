@@ -526,7 +526,7 @@ chat client should be.
   they are content, not chrome. The SVG is sized by `width`/`height` attributes
   because the theme gate forbids literal lengths in a stylesheet.
 - **Theme v1 baseline:** registry (structure only) in `packages/theme/src/registry/`, compiler/validator/loader/store in `packages/theme/src/`, the built-in theme's *values* in `packages/theme/themes/default.json` (the inheritance base, completeness enforced by `compileThemes`), scoped on `:root[data-theme="name"]`; accent gallery data in `apps/web/public/themes/`, self-hosted Figtree in `apps/web/public/fonts/`. The node-only build lives in `packages/theme/src/build/` (`cli.ts` = `compileThemes()` → `dist/themes/*.css` **and** `emitDocs()` → `docs/tokens.md` + `docs/theme.schema.json`); `compile.ts` is a side-effect-free library (no import-time self-exec). Changing the registry or a built-in value means re-running `pnpm --filter @tumult/theme build` and committing the regenerated docs — `packages/theme/test/docs.test.ts` fails on drift.
-- **Test conventions:** use `node --test "test/**/*.test.ts"` (not `node --test <dir>`), stub via SDK enums (not hand-typed strings), integration tests via a containerised Synapse (`tests/synapse/`, `packages/core/test-integration/`) — Docker OR Podman, chosen by `tests/container.sh`; with neither, run `gh workflow run integration.yml --ref <branch>` (the workflow must already exist on `main` for dispatch to work), or set `TEST_SYNAPSE_URL` to use an existing server with no container. Images are fully qualified (`docker.io/…`: Podman refuses short names without a TTY), mounts carry `:z` (SELinux), and `override.yaml` is MOUNTED, not copied into `data/` (rootless Podman leaves `data/` owned by the container user). Some integration paths are written but unverified. The browser smoke test (`pnpm --filter @tumult/web test:browser`) needs Firefox via `playwright install firefox`; on macOS 27 it fails with "Could not find profile folder" unless `CFFIXED_USER_HOME` points at an EXISTING fresh dir (TCC blocks Firefox's shared app-data lookup; playwright#42768) — VERIFIED working: `mkdir -p ~/.cache/tumult-ff-home && CFFIXED_USER_HOME=~/.cache/tumult-ff-home pnpm --filter @tumult/web test:browser`. It is the only end-to-end check of the token pipeline (theme install, mode/density flip, login font), so run it when theme CSS or the auth surface changes. The fake's `markRead` clears that room's unread/highlight counts (so a badge-clearing flow is testable) but deliberately does NOT advance `fullyReadEventId` — that mid-history marker is the only place the "New messages" divider can render, and advancing it on the first visit would erase the demo. The rail lists guilds in name order before the favourites band, and favourites in `favouriteOrder` order, so "the first guild tile" is Big Guild, not Guild A; Guild A's `general` is also a favourite (its rail tile carries no menu, its room-list row does). A copied value cannot be read back (Firefox grants no `clipboard-read`), so "Copy" items are asserted by wrapping `navigator.clipboard.writeText` through `page.evaluate` with a STRING body (`window.__copied`) — a function body would die in the page (`__name is not defined`).
+- **Test conventions:** use `node --test "test/**/*.test.ts"` (not `node --test <dir>`), stub via SDK enums (not hand-typed strings), integration tests via a containerised Synapse (`tests/synapse/`, `packages/core/test-integration/`) — Docker OR Podman, chosen by `tests/container.sh`; with neither, run `gh workflow run integration.yml --ref <branch>` (the workflow must already exist on `main` for dispatch to work), or set `TEST_SYNAPSE_URL` to use an existing server with no container. Images are fully qualified (`docker.io/…`: Podman refuses short names without a TTY), mounts carry `:z` (SELinux), and `override.yaml` is MOUNTED, not copied into `data/` (rootless Podman leaves `data/` owned by the container user). Some integration paths are written but unverified. The browser smoke test (`pnpm --filter @tumult/web test:browser`) needs Firefox and WebKit via `playwright install firefox webkit`; on macOS 27 it fails with "Could not find profile folder" unless `CFFIXED_USER_HOME` points at an EXISTING fresh dir (TCC blocks Firefox's shared app-data lookup; playwright#42768) — VERIFIED working: `mkdir -p ~/.cache/tumult-ff-home && CFFIXED_USER_HOME=~/.cache/tumult-ff-home pnpm --filter @tumult/web test:browser`. It is the only end-to-end check of the token pipeline (theme install, mode/density flip, login font), so run it when theme CSS or the auth surface changes. The fake's `markRead` clears that room's unread/highlight counts (so a badge-clearing flow is testable) but deliberately does NOT advance `fullyReadEventId` — that mid-history marker is the only place the "New messages" divider can render, and advancing it on the first visit would erase the demo. The rail lists guilds in name order before the favourites band, and favourites in `favouriteOrder` order, so "the first guild tile" is Big Guild, not Guild A; Guild A's `general` is also a favourite (its rail tile carries no menu, its room-list row does). A copied value cannot be read back (Firefox grants no `clipboard-read`), so "Copy" items are asserted by wrapping `navigator.clipboard.writeText` through `page.evaluate` with a STRING body (`window.__copied`) — a function body would die in the page (`__name is not defined`).
 
 ## Verified traps from build-out
 
@@ -576,6 +576,57 @@ homeserver. A trap listed here has shipped broken at least once.
 
   `__tumult.client.debugUnread(true)` forces a recompute — if the numbers flip,
   the cache was stale; if they stay wrong, the recompute itself is wrong.
+
+### Own presence & status — hardening (verified in tests, not yet against matrix.jackg.cc)
+
+- **A native activity is ephemeral.** The controller stamps it `live: true` +
+  `expiresAt` (3 min, refreshed every 60 s) in `ActivityDocument`. A `live` or
+  expired document is never adopted as the manual draft or the restore point
+  (that adoption is what left an RPC status up after a relaunch until Clear).
+  A stale `live` document written by THIS device (account data carries
+  `deviceId`) is overwritten on read-back; another device's unexpired one is
+  left to its own heartbeat. Readers (`useActivity`) hide expired documents
+  with a timer. Desktop clears on `before-quit` (main asks the renderer through
+  `window.tumultNative.onQuit`, waits for an ack capped at 1.5 s) and the
+  loopback RPC clears when the connection that set an activity drops. The web
+  has no quit hook: expiry is the backstop. A write that ran before profile
+  support was known skips the field and is retried once support answers
+  (`deferredFlush`).
+- **`announce()` never clobbers another device.** It re-asserts only when the
+  server says `offline` and the choice is not offline; Away set elsewhere or an
+  idle timeout is adopted. Only the FIRST announce at start restores the chosen
+  presence over whatever is there (opening the app means you are here).
+  announce/set/idle/exit writes share one promise chain; an unrecognised wire
+  value is refused; the heartbeat stops after 3 straight failures.
+- **Idle and exit are not chosen presences.** `setIdle` (UI `watchIdle`, 10 min
+  of no input) and `announceExit` (desktop quit) write `unavailable`/`offline`
+  WITHOUT touching `tumult.presence.desired`, only from a chosen Online, and
+  idle only undoes what idle did. "Invisible" is the old persistent Offline,
+  relabelled. Do Not Disturb silences `NotificationTracker` and is
+  advertised: by default (`tumult.presence.dnd.sync`, device-local, absent =
+  on) it lives in private account data `app.tumult.presence.dnd`
+  (`{ v: 1, enabled, updatedAt, deviceId }`, newest `updatedAt` wins, an older
+  event is ignored) and every device follows it live; with sync off the device
+  keeps its own `tumult.presence.dnd` switch, which is always kept so un-syncing
+  restores it. Either way the effective value is written to the public profile
+  field `app.tumult.presence_mode` (`"dnd"` or absent; `PRESENCE_MODE_FIELD_KEY`,
+  read live with the activity TTL, not polled) only when it differs from this
+  device's last write (`tumult.presence.dnd.advertised`). Matrix presence has no
+  DND, so other clients just see Online; Tumult draws a red dot and
+  `presenceLabel(member, true)` says "Do not disturb" only over online/away.
+  The toggle lives on the Notifications settings page. Not verified against a
+  real homeserver.
+- **Poller:** at most 8 requests in flight, a 429 pauses polling for the
+  server's `retry_after_ms`, three straight failures publish `unknown`, polling
+  pauses while the document is hidden, and a polled answer older than 10 min
+  reads `unknown` (`POLLED_PRESENCE_MAX_AGE_MS`).
+- **Status "clear after"** (`activity/statusExpiry.ts`, run by
+  `ActivityController`): the expiry is stored with the message it applies to and
+  dropped when the status becomes something else.
+- Activity types now include `competing` and `streaming` plus `party`
+  `{size,max}`; Discord IPC types 1/5 map to them.
+- Not built: sending DND to other users, an emoji picker in the status dialog,
+  a "presence is off on this server" note, evicting users who left every room.
 
 ### Own presence & status
 
@@ -923,6 +974,16 @@ homeserver. A trap listed here has shipped broken at least once.
 - `.tumult-appearance-row` is a shared class (installed + gallery rows) — assert
   on `[data-theme-name]`.
 - Self-hosted Figtree is the only font request (`font-src 'self'`).
+- The bundled emoji face ("Tumult Emoji", `apps/web/public/fonts/emoji/`) is
+  COLRv1 ONLY. Google's OpenType-SVG build of Noto has EMPTY `glyf` outlines
+  (VERIFIED with fontTools), so wherever its `SVG ` table goes unpainted a
+  glyph is blank: Safari 27 showed blank picker cells with only `FE0F`
+  sequences (matched to Apple Color Emoji as a cluster) drawing. NOT
+  reproduced locally: Playwright's WebKit and real Safari 27.0.1 (fake build,
+  static page, with and without the app CSP) all painted the SVG table, so why
+  the user's Safari skipped it is unknown — the fix removes the dependency
+  rather than explaining it. `font-emoji` lists
+  "Apple Color Emoji" first so Apple platforms never reach the bundle.
 
 ### Test & module tooling
 
@@ -1393,6 +1454,31 @@ add an exclusion, 45.1.0 is pinned. Electron is approved in `allowBuilds`, and
   - Element Call inside the desktop (its widget postMessage origin is
     `app://tumult`).
   - `desktop.yml` on a runner.
+
+### Link previews
+
+- **The homeserver fetches, never the browser.** `ChatClient.urlPreview` (contract
+  1.16.0, `packages/core/src/media/url-preview.ts`) calls
+  `GET /_matrix/client/v1/media/preview_url` through `http.authedRequest` (legacy
+  `/_matrix/media/v3/preview_url` before spec v1.11 — what `getUrlPreview` does in
+  v45 too, minus its per-minute `ts` bucketing, which would defeat our cache). A
+  page fetched from the browser would be CORS-blocked and leak the reader's IP.
+- Core refuses an encrypted OR unknown room (no request) unless the caller sets
+  `allowEncrypted`: the URL would otherwise reach the homeserver in the clear.
+  4xx is remembered as "none"; network/5xx/408/429 retry after 60 s; at most 4
+  requests in flight; the cache belongs to one SDK client and is dropped on stop.
+  A failure is logged through `reportError` and renders nothing.
+- UI: `timeline/LinkPreview.vue` (first http(s) link only, mounted by one line in
+  `TimelineRow`), `timeline/linkPreview.ts` (extraction, the per-shell
+  `LinkPreviewController`, the `tumult.linkPreviews` device preference). A sender's
+  `com.beeper.linkpreviews` is drawn with no request; an EMPTY array means the
+  sender chose none and nobody is asked. The thumbnail's box is reserved from
+  `og:image:width/height` (a size-less thumbnail is left out); the card itself
+  grows the row once when the answer arrives, and a remounted row reads the
+  held answer synchronously so scrolling back does not re-grow it.
+- NOT verified against a real homeserver: Synapse needs `url_preview_enabled` plus
+  a non-empty `url_preview_ip_range_blacklist` and a fetchable page, so the
+  containerised suite (`url_preview_enabled: false`) does not cover it.
 
 ### Known harmless
 

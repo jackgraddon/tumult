@@ -1,11 +1,13 @@
 /**
- * Turn one message's `formatted_body` into renderable runs.
+ * Turn one message into renderable runs: plain text plus inline custom emotes
+ * (MSC2545).
  *
- * The message body is never HTML from the wire: only `img[data-mx-emoticon]`
- * with an `mxc://` src becomes an image, and everything else is read back as
- * TEXT through the DOM (so `<b>` renders bold text, not markup and not a
- * dropped word). That is the safe half of supporting MSC2545 without ever
- * touching `v-html`.
+ * `body` stays the source of truth. `formatted_body` is consulted ONLY for its
+ * `img[data-mx-emoticon]` elements with an `mxc://` src, which name the image
+ * behind each `:shortcode:`; then the `:shortcode:` tokens in `body` that have
+ * one become emote runs. Nothing else in the HTML is ever rendered — not a
+ * reply quote (`<mx-reply>`), not markup — so this never needs `v-html`, and an
+ * edit, a reply fallback or a markdown message renders exactly as before.
  */
 
 /** The MSC2545 shortcode grammar, without colons. */
@@ -15,66 +17,74 @@ export type TextRun = { kind: "text"; text: string };
 export type EmoteRun = { kind: "emote"; shortcode: string; url: string; body: string };
 export type MessageRun = TextRun | EmoteRun;
 
+/** One `img[data-mx-emoticon]` as read out of `formatted_body`. */
+export interface EmoticonImage {
+    src: string;
+    title: string;
+    alt: string;
+}
+
+/** Extracts emoticon images from HTML. Injected so tests need no DOM. */
+export type EmoticonExtractor = (html: string) => EmoticonImage[];
+
 /** One plain text run covering the whole body — the honest fallback. */
 export function plainRuns(body: string): MessageRun[] {
     return body.length > 0 ? [{ kind: "text", text: body }] : [];
 }
 
-function pushText(out: MessageRun[], text: string): void {
-    if (text.length === 0) return;
-    const last = out[out.length - 1];
-    if (last?.kind === "text") {
-        out[out.length - 1] = { kind: "text", text: last.text + text };
-        return;
-    }
-    out.push({ kind: "text", text });
-}
+/** `DOMParser` on `text/html`: an inert document, scripts never run, images never load. */
+export const domExtractor: EmoticonExtractor = (html) => {
+    if (typeof DOMParser === "undefined") return [];
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    return [...doc.querySelectorAll("img[data-mx-emoticon]")].map((img) => ({
+        src: img.getAttribute("src") ?? "",
+        title: img.getAttribute("title") ?? "",
+        alt: img.getAttribute("alt") ?? "",
+    }));
+};
 
-function walk(node: Node, out: MessageRun[]): void {
-    if (node.nodeType === 3 /* TEXT_NODE */) {
-        pushText(out, node.nodeValue ?? "");
-        return;
+/** `:blob:` and `blob` both name the shortcode `blob` (clients differ). */
+function shortcodeOf(image: EmoticonImage): string | null {
+    for (const raw of [image.title, image.alt]) {
+        const name = raw.replace(/^:|:$/g, "");
+        if (SHORTCODE.test(name)) return name;
     }
-    if (node.nodeType !== 1 /* ELEMENT_NODE */) return;
-    const element = node as Element;
-    const tag = element.tagName.toLowerCase();
-    if (tag === "br") {
-        pushText(out, "\n");
-        return;
-    }
-    if (tag === "img") {
-        const src = element.getAttribute("src") ?? "";
-        const title = (element.getAttribute("title") ?? "").toLowerCase();
-        if (element.hasAttribute("data-mx-emoticon") && src.startsWith("mxc://") && SHORTCODE.test(title)) {
-            out.push({
-                kind: "emote",
-                shortcode: title,
-                url: src,
-                body: element.getAttribute("alt") || title,
-            });
-        }
-        // Any other image in a body is not ours to render inline.
-        return;
-    }
-    for (const child of element.childNodes) walk(child, out);
+    return null;
 }
 
 /**
- * Runs for one message. Falls back to the plain body whenever there is no
- * `formatted_body` (including non-Matrix-bridged messages and every message
- * that carries no custom emotes) or when a DOM parser is unavailable.
+ * Runs for one message. Falls back to one plain run whenever there is no
+ * `formatted_body`, it carries no usable emoticon, or no `:token:` in `body`
+ * matches one.
  */
 export function emoticonRuns(
     body: string,
     content: Readonly<Record<string, unknown>>,
+    extract: EmoticonExtractor = domExtractor,
 ): MessageRun[] {
     const formatted = content["formatted_body"];
-    if (typeof formatted !== "string" || formatted.length === 0) return plainRuns(body);
-    if (typeof DOMParser === "undefined") return plainRuns(body);
+    if (typeof formatted !== "string" || !formatted.includes("data-mx-emoticon")) return plainRuns(body);
 
-    // `text/html` on a detached document: scripts never run, images never load.
-    const doc = new DOMParser().parseFromString(formatted, "text/html");
+    const images = new Map<string, EmoteRun>();
+    for (const image of extract(formatted)) {
+        const shortcode = shortcodeOf(image);
+        if (!shortcode || !image.src.startsWith("mxc://") || images.has(shortcode)) continue;
+        const label = image.alt.replace(/^:|:$/g, "");
+        images.set(shortcode, { kind: "emote", shortcode, url: image.src, body: label || shortcode });
+    }
+    if (images.size === 0) return plainRuns(body);
+
     const out: MessageRun[] = [];
-    for (const node of doc.body.childNodes) walk(node, out);
-    return out.length > 0 ? out : plainRuns(body);
+    let last = 0;
+    for (const match of body.matchAll(/:([a-zA-Z0-9_+-]{1,100}):/g)) {
+        const emote = images.get(match[1]!);
+        if (!emote) continue;
+        const index = match.index ?? 0;
+        if (index > last) out.push({ kind: "text", text: body.slice(last, index) });
+        out.push(emote);
+        last = index + match[0].length;
+    }
+    if (out.length === 0) return plainRuns(body);
+    if (last < body.length) out.push({ kind: "text", text: body.slice(last) });
+    return out;
 }

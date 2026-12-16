@@ -68,7 +68,8 @@ export const SEMANTIC_TOKENS: TokenDef[] = [
     { name: "radius-full", tier: "semantic", kind: "radius", value: v("prim-radius-full"), description: "Semantic radius full." },
 
     // Typography
-    { name: "font-sans", tier: "semantic", kind: "typography", value: v("prim-font-sans"), description: "UI font." },
+    { name: "font-sans", tier: "semantic", kind: "typography", value: v("prim-font-sans"), description: "UI font. The built-in theme composes it as the text stack followed by `font-emoji`, so a theme that replaces it should end it with `var(--font-emoji)` to keep emoji." },
+    { name: "font-emoji", tier: "semantic", kind: "typography", value: v("prim-font-emoji"), description: "Emoji font. Defaults to Apple Color Emoji on Apple platforms and the bundled \"Tumult Emoji\" (Noto Color Emoji, COLRv1) elsewhere; name an installed family to use it instead. Themes cannot load fonts, so keep a fallback after it." },
     { name: "font-mono", tier: "semantic", kind: "typography", value: v("prim-font-mono"), description: "Mono font." },
     { name: "text-2xs", tier: "semantic", kind: "typography", value: v("prim-text-2xs"), description: "9px." },
     { name: "text-xs", tier: "semantic", kind: "typography", value: v("prim-text-xs"), description: "12px." },
@@ -106,7 +107,7 @@ export const SEMANTIC_TOKENS: TokenDef[] = [
     { name: "timeline-gutter-width", tier: "semantic", kind: "size", value: v("prim-size-md"), description: "Message gutter." },
     { name: "badge-min-size", tier: "semantic", kind: "size", value: v("prim-size-xs"), description: "Unread badge." },
     { name: "presence-dot-size", tier: "semantic", kind: "size", value: v("prim-size-2xs"), description: "Presence dot." },
-    { name: "verified-badge-size", tier: "semantic", kind: "size", value: v("prim-size-xs"), description: "Verified-identity shield (replaces the presence dot)." },
+    { name: "verified-badge-size", tier: "semantic", kind: "size", value: v("presence-dot-size"), description: "Verified-identity shield (replaces the presence dot). Its slot is always the dot's width, so rows line up with or without it." },
 
     // Borders
     { name: "border-width", tier: "semantic", kind: "border-width", value: v("prim-border-width"), description: "Default border." },
@@ -141,6 +142,7 @@ export const SEMANTIC_TOKENS: TokenDef[] = [
     { name: "layout-menu-min-width", tier: "semantic", kind: "layout", value: v("prim-layout-menu-min"), description: "Menu minimum width." },
     { name: "layout-profile-card-width", tier: "semantic", kind: "layout", value: v("prim-layout-profile-card"), description: "Member profile card width (the popover a member row opens)." },
     { name: "layout-dialog-width", tier: "semantic", kind: "layout", description: "Dialog width before viewport clamp." },
+    { name: "layout-bottom-bar-height", tier: "semantic", kind: "layout", description: "Height of the bottom band: the user bar and the composer's input row share it, so their top edges line up." },
     { name: "layout-voice-stage-height", tier: "semantic", kind: "layout", description: "Height of the video stage above the timeline. Tiles are fitted inside it, never scrolled." },
     { name: "layout-voice-strip-height", tier: "semantic", kind: "layout", description: "Height of the row of small tiles beside a spotlit participant or screen." },
     { name: "layout-settings-nav-width", tier: "semantic", kind: "layout", description: "Settings sidebar width." },

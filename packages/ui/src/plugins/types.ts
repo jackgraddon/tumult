@@ -149,7 +149,7 @@ export interface NativeActivityButton {
  */
 export interface NativeActivity {
     /** What the app is doing — the rich-presence vocabulary. */
-    readonly type: "playing" | "listening" | "watching" | "custom";
+    readonly type: "playing" | "listening" | "watching" | "competing" | "streaming" | "custom";
     /** The headline, e.g. "Visual Studio Code", "VLC", "Spotify". */
     readonly name: string;
     /** A second line of context, e.g. a file or track name. */
@@ -166,6 +166,8 @@ export interface NativeActivity {
     readonly buttons?: readonly NativeActivityButton[];
     /** A short emoji to show by the headline. */
     readonly emoji?: string;
+    /** Group size ("2 of 4"), when the producer has a party. */
+    readonly party?: { readonly size: number; readonly max: number };
 }
 
 /**

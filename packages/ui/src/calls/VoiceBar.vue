@@ -25,6 +25,7 @@ const status = computed(() => {
             return "Connecting…";
     }
 });
+const undecryptable = computed(() => voice.value?.participants.filter((p) => p.undecryptable).length ?? 0);
 const speaking = computed(() => voice.value?.participants.filter((p) => p.speaking).length ?? 0);
 
 function log(action: string): (error: unknown) => void {
@@ -54,6 +55,9 @@ function leave(): void {
             <span class="tumult-voice-room">
                 {{ roomName }} · {{ voice.participants.length }}
                 <span v-if="speaking > 0" class="tumult-voice-speaking" aria-label="Someone is speaking">●</span>
+            </span>
+            <span v-if="undecryptable > 0" class="tumult-voice-locked" role="status">
+                Can't decrypt {{ undecryptable === 1 ? "one person" : `${undecryptable} people` }}
             </span>
         </div>
         <!-- A failed session has nothing to mute or share: offer only the way out,
@@ -151,6 +155,13 @@ function leave(): void {
     white-space: nowrap;
     color: var(--text-muted);
     font-size: var(--text-xs);
+}
+.tumult-voice-locked {
+    overflow: hidden;
+    color: var(--warning);
+    font-size: var(--text-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 .tumult-voice-speaking {
     color: var(--success);

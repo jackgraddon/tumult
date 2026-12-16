@@ -9,9 +9,6 @@ import {
     ContextMenuPortal,
     ContextMenuRoot,
     ContextMenuSeparator,
-    ContextMenuSub,
-    ContextMenuSubContent,
-    ContextMenuSubTrigger,
     ContextMenuTrigger,
     DialogContent,
     DialogDescription,
@@ -24,10 +21,11 @@ import {
     PopoverRoot,
     PopoverTrigger,
 } from "reka-ui";
-import type { MessageView, RoomPowerLevelsView } from "@tumult/core";
+import type { ImagePackView, MessageView, ReactionView, RoomPowerLevelsView } from "@tumult/core";
 
 import { copyOrLog } from "../clipboard.ts";
-import { buildMessageMenu, QUICK_REACTIONS } from "./messageMenu.ts";
+import { useImageViewer } from "../media/imageViewer.ts";
+import { buildMessageMenu } from "./messageMenu.ts";
 import type { MessageMenuAction } from "./messageMenu.ts";
 import { useTimelineRegistry } from "./registry.ts";
 import Avatar from "../primitives/Avatar.vue";
@@ -37,6 +35,10 @@ import RoomDialog from "../rooms/RoomDialog.vue";
 import DecryptionPlaceholder from "./renderers/DecryptionPlaceholder.vue";
 import UnknownEvent from "./renderers/UnknownEvent.vue";
 import RelatedEvents from "./RelatedEvents.vue";
+import LinkPreview from "./LinkPreview.vue";
+import EmoteImage from "../emoji/EmoteImage.vue";
+import ReactionPicker from "../emoji/ReactionPicker.vue";
+import { quickReactions, refreshQuickReactions } from "../emoji/quickReactions.ts";
 
 const props = defineProps<{
     message: MessageView;
@@ -47,7 +49,9 @@ const props = defineProps<{
     /** Power levels for the room, or null while unknown (then no moderation). */
     power: RoomPowerLevelsView | null;
     /** Toggle our reaction; absent while the client can't react (fake-safe). */
-    onToggleReaction?: ((targetEventId: string, emoji: string) => void) | undefined;
+    onToggleReaction?: ((targetEventId: string, emoji: string, shortcode?: string) => void) | undefined;
+    /** The room's custom packs, offered in the reaction picker (MSC4027). */
+    reactionPacks?: readonly ImagePackView[] | undefined;
     /** Our user id; the edit affordance shows only on our sent messages. */
     ownUserId?: (string | null) | undefined;
     /** Save an edit; absent while the client can't edit. */
@@ -85,8 +89,25 @@ const replyable = computed(
         props.message.status === "sent",
 );
 
-function toggle(emoji: string): void {
-    props.onToggleReaction?.(props.message.id, emoji);
+function toggle(emoji: string, shortcode?: string): void {
+    props.onToggleReaction?.(props.message.id, emoji, shortcode);
+}
+
+/** A pick from a reaction popover: react, then close whichever popover it was. */
+function react(emoji: string, shortcode: string | undefined): void {
+    toggle(emoji, shortcode);
+    reactionOpen.value = false;
+    chipPickerOpen.value = false;
+}
+
+/** A custom emote reaction keys on its image (MSC4027). */
+function isEmoteKey(reaction: ReactionView): boolean {
+    return reaction.emoji.startsWith("mxc://");
+}
+
+function reactionName(reaction: ReactionView): string {
+    if (!isEmoteKey(reaction)) return reaction.emoji;
+    return reaction.shortcode ? `:${reaction.shortcode}:` : "custom emoji";
 }
 
 const editable = computed(
@@ -134,6 +155,8 @@ const hasActions = computed(
  * The context menu, as data: "who may do what" lives in `messageMenu.ts`, so
  * this row only maps an item's id back to the handler it was given.
  */
+const imageViewer = useImageViewer();
+const quickBar = quickReactions();
 const menu = computed(() =>
     buildMessageMenu(props.message, {
         roomId: props.roomId,
@@ -141,11 +164,13 @@ const menu = computed(() =>
         power: props.power,
         threadReplyCount: props.threadReplyCount ?? 0,
         canReact: props.onToggleReaction !== undefined && props.message.decryption === "ok",
+        quickReactions: quickBar.value,
         canReply: replyable.value,
         canEdit: editable.value,
         canDeleteOwn: redactable.value,
         canDelete: props.onRedactMessage !== undefined,
         canOpenThread: props.onOpenThread !== undefined && props.message.decryption === "ok",
+        canViewMedia: imageViewer !== undefined,
     }),
 );
 
@@ -154,12 +179,33 @@ const menu = computed(() =>
  * `preventDefault` — so the native menu opens instead of an empty popup.
  */
 const hasMenu = computed(
-    () => menu.value.entries.length > 0 || menu.value.quickReactions.length > 0,
+    () => menu.value.entries.length > 0 || menu.value.reactionPicker,
 );
 
 const sourceOpen = ref(false);
 /** Keeps the hover bar (and thus the popover's anchor) mounted while reacting. */
 const reactionOpen = ref(false);
+/** The "+" chip after the reactions opens the same picker. */
+const chipPickerOpen = ref(false);
+/**
+ * The menu row's last button opens the hover bar's picker. It waits for the
+ * menu to finish closing (`close-auto-focus`): opened during `select`, the
+ * menu's focus restore would land outside the new popover and dismiss it.
+ */
+let pickerAfterMenu = false;
+function onMenuOpen(open: boolean): void {
+    // The bar follows the recents, which change with every pick: re-read now.
+    if (open) refreshQuickReactions();
+}
+function openPickerFromMenu(): void {
+    pickerAfterMenu = true;
+}
+function onMenuCloseAutoFocus(event: Event): void {
+    if (!pickerAfterMenu) return;
+    pickerAfterMenu = false;
+    event.preventDefault();
+    reactionOpen.value = true;
+}
 const deleteOpen = ref(false);
 const deleting = ref(false);
 const deleteError = ref("");
@@ -201,6 +247,19 @@ function run(action: MessageMenuAction): void {
             break;
         case "thread":
             props.onOpenThread?.(props.message.id);
+            break;
+        case "open-image":
+            imageViewer?.open(props.message, menu.value.matrixLink);
+            break;
+        case "download-media":
+            void imageViewer?.download(props.message).catch((cause: unknown) => {
+                reportError(cause, "Couldn't download the file");
+            });
+            break;
+        case "copy-image":
+            void imageViewer?.copy(props.message, menu.value.matrixLink).catch((cause: unknown) => {
+                reportError(cause, "Couldn't copy the image");
+            });
             break;
         case "copy-text":
             copyOrLog(props.message.body, "message text");
@@ -249,14 +308,14 @@ function cancelEdit(): void {
         The registered renderer never sees pending/failed payloads, so no
         future game renderer can get the E2EE placeholder states wrong.
     -->
-    <ContextMenuRoot>
+    <ContextMenuRoot @update:open="onMenuOpen">
         <ContextMenuTrigger as-child :disabled="!hasMenu">
             <div
                 class="tumult-row"
                 :data-grouped="grouped ? 'true' : 'false'"
                 :data-status="message.status"
                 :data-decryption="message.decryption"
-                :data-reacting="reactionOpen ? 'true' : 'false'"
+                :data-reacting="reactionOpen || chipPickerOpen ? 'true' : 'false'"
             >
                 <Avatar
                     v-if="!grouped"
@@ -302,6 +361,7 @@ function cancelEdit(): void {
                         :message="message"
                     />
                     <component :is="renderer" v-else-if="!editing" :message="message" />
+                    <LinkPreview v-if="message.decryption === 'ok' && !editing" :message="message" :room-id="roomId" />
                     <RelatedEvents
                         v-if="message.decryption === 'ok' && message.relatedEvents.length > 0"
                         :events="message.relatedEvents"
@@ -337,13 +397,29 @@ function cancelEdit(): void {
                             type="button"
                             class="tumult-reaction-chip"
                             :data-own="reaction.ownReacted ? 'true' : 'false'"
-                            :aria-label="`${reaction.emoji}: ${reaction.count}, ${reaction.ownReacted ? 'including you. Activate to remove.' : 'activate to add yours.'}`"
+                            :aria-label="`${reactionName(reaction)}: ${reaction.count}, ${reaction.ownReacted ? 'including you. Activate to remove.' : 'activate to add yours.'}`"
+                            :title="isEmoteKey(reaction) ? reactionName(reaction) : undefined"
                             :disabled="!onToggleReaction"
-                            @click="toggle(reaction.emoji)"
+                            @click="toggle(reaction.emoji, reaction.shortcode ?? undefined)"
                         >
-                            <span aria-hidden="true">{{ reaction.emoji }}</span>
+                            <span v-if="isEmoteKey(reaction)" class="tumult-reaction-emote" aria-hidden="true">
+                                <EmoteImage :url="reaction.emoji" :alt="reactionName(reaction)" :shortcode="reaction.shortcode ?? 'emoji'" />
+                            </span>
+                            <span v-else class="tumult-reaction-glyph" aria-hidden="true">{{ reaction.emoji }}</span>
                             <span class="tumult-reaction-count">{{ reaction.count }}</span>
                         </button>
+                        <PopoverRoot v-if="onToggleReaction" v-model:open="chipPickerOpen">
+                            <PopoverTrigger as-child>
+                                <button type="button" class="tumult-reaction-chip tumult-reaction-more" aria-label="Add reaction" title="Add reaction">
+                                    <Icon name="emoticon-plus-outline" />
+                                </button>
+                            </PopoverTrigger>
+                            <PopoverPortal>
+                                <PopoverContent class="tumult-reaction-popover" side="top" align="start" :side-offset="6" :collision-padding="8">
+                                    <ReactionPicker :packs="reactionPacks ?? []" @pick="react" />
+                                </PopoverContent>
+                            </PopoverPortal>
+                        </PopoverRoot>
                     </div>
                     <div
                         v-if="message.decryption === 'ok' && message.readBy.length > 0"
@@ -412,17 +488,8 @@ function cancelEdit(): void {
                             <button type="button" class="tumult-reaction-add" aria-label="Add reaction"><Icon name="emoticon-plus-outline" /></button>
                         </PopoverTrigger>
                         <PopoverPortal>
-                            <PopoverContent class="tumult-reaction-popover" side="bottom" align="end">
-                                <button
-                                    v-for="emoji in QUICK_REACTIONS"
-                                    :key="emoji"
-                                    type="button"
-                                    class="tumult-reaction-pick"
-                                    :aria-label="`React with ${emoji}`"
-                                    @click="toggle(emoji)"
-                                >
-                                    {{ emoji }}
-                                </button>
+                            <PopoverContent class="tumult-reaction-popover" side="bottom" align="end" :side-offset="4" :collision-padding="8">
+                                <ReactionPicker :packs="reactionPacks ?? []" @pick="react" />
                             </PopoverContent>
                         </PopoverPortal>
                     </PopoverRoot>
@@ -434,9 +501,9 @@ function cancelEdit(): void {
             clipped by the scroller and measured as part of a virtual item.
         -->
         <ContextMenuPortal v-if="hasMenu">
-            <ContextMenuContent class="tumult-menu tumult-message-menu">
+            <ContextMenuContent class="tumult-menu tumult-message-menu" @close-auto-focus="onMenuCloseAutoFocus">
                 <ContextMenuGroup
-                    v-if="menu.quickReactions.length > 0"
+                    v-if="menu.reactionPicker"
                     class="tumult-quick-reactions"
                     aria-label="Quick reactions"
                 >
@@ -449,34 +516,22 @@ function cancelEdit(): void {
                     >
                         {{ emoji }}
                     </ContextMenuItem>
+                    <ContextMenuItem
+                        class="tumult-reaction-pick tumult-reaction-pick-more"
+                        text-value="more reactions"
+                        aria-label="More reactions"
+                        title="More reactions"
+                        @select="openPickerFromMenu"
+                    >
+                        <Icon name="emoticon-plus-outline" />
+                    </ContextMenuItem>
                 </ContextMenuGroup>
-                <!-- One flat list: separators and the submenu are just entries. -->
+                <!-- One flat list: separators are just entries. -->
                 <template v-for="entry in menu.entries" :key="entry.id">
                     <ContextMenuSeparator
                         v-if="entry.kind === 'separator'"
                         class="tumult-menu-separator"
                     />
-                    <ContextMenuSub v-else-if="entry.kind === 'submenu'">
-                        <ContextMenuSubTrigger class="tumult-menu-item tumult-menu-sub-trigger">
-                            {{ entry.label }}
-                            <Icon class="tumult-menu-chevron" name="chevron-right" />
-                        </ContextMenuSubTrigger>
-                        <ContextMenuPortal>
-                            <ContextMenuSubContent class="tumult-menu">
-                                <ContextMenuGroup class="tumult-reaction-grid">
-                                    <ContextMenuItem
-                                        v-for="emoji in entry.emojis"
-                                        :key="emoji"
-                                        class="tumult-reaction-pick"
-                                        :text-value="`react ${emoji}`"
-                                        @select="toggle(emoji)"
-                                    >
-                                        {{ emoji }}
-                                    </ContextMenuItem>
-                                </ContextMenuGroup>
-                            </ContextMenuSubContent>
-                        </ContextMenuPortal>
-                    </ContextMenuSub>
                     <ContextMenuItem
                         v-else
                         class="tumult-menu-item"
@@ -816,13 +871,19 @@ function cancelEdit(): void {
 */
 .tumult-quick-reactions {
     display: flex;
+    align-items: center;
     gap: var(--space-1);
     padding: 0 var(--space-1) var(--space-1);
 }
-.tumult-reaction-grid {
-    display: grid;
-    grid-template-columns: repeat(4, auto);
-    gap: var(--space-1);
+/* The picker button closes the row, drawn like the emoji beside it. */
+.tumult-reaction-pick-more {
+    display: inline-flex;
+    margin-inline-start: auto;
+    color: var(--text-muted);
+}
+.tumult-reaction-pick-more:hover,
+.tumult-reaction-pick-more[data-highlighted] {
+    color: var(--text-primary);
 }
 /* View source: viewport-relative cap, like the settings dialog's own. */
 .tumult-source-json {
@@ -842,13 +903,21 @@ function cancelEdit(): void {
 </style>
 
 <style>
-.tumult-reaction-popover {
-    display: flex;
-    gap: var(--space-0-5);
-    padding: var(--space-1-5);
-    border: var(--border-width) solid var(--popover-border);
-    border-radius: var(--control-radius);
-    background: var(--popover-bg);
-    box-shadow: var(--popover-shadow);
+.tumult-reaction-glyph {
+    font-family: var(--font-emoji);
+    font-size: var(--reaction-glyph-size);
+    line-height: var(--leading-none);
+}
+.tumult-reaction-emote {
+    --emoji-inline-size: var(--reaction-glyph-size);
+    display: inline-flex;
+}
+.tumult-reaction-more {
+    color: var(--text-muted);
+    border-style: dashed;
+}
+.tumult-reaction-more:hover {
+    color: var(--text-primary);
+    border-color: var(--accent);
 }
 </style>

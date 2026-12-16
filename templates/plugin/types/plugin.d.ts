@@ -33,7 +33,7 @@ import { Component, ComputedRef, InjectionKey, Ref } from 'vue';
  * against this at install (see `@tumult/ui`'s `checkManifestCompatibility`),
  * so it must stay a value module: nothing in it may import the SDK.
  */
-export declare const CONTRACT_VERSION = "1.10.0";
+export declare const CONTRACT_VERSION = "1.16.0";
 /** Cancels a subscription created by {@link Subscribable.subscribe}. */
 export interface Subscription {
 	unsubscribe(): void;
@@ -144,9 +144,89 @@ export interface ReplyView {
 }
 /** One grouped emoji annotation: count across senders, flag for our own. */
 export interface ReactionView {
+	/**
+	 * The annotation key: a unicode emoji, or an `mxc://` URI for a custom
+	 * emote reaction (MSC4027). Render an `mxc://` key as an image.
+	 */
 	emoji: string;
 	count: number;
 	ownReacted: boolean;
+	/**
+	 * For a custom emote reaction, the shortcode (no colons) a sender attached,
+	 * as a label; `null` for unicode keys or when no sender named it.
+	 */
+	shortcode: string | null;
+}
+type ImagePackUsage = "emoticon" | "sticker";
+interface ImageEmoteView {
+	/** Shortcode without colons, e.g. `blobcat`. Grammar: `[a-zA-Z0-9_+-]+`. */
+	shortcode: string;
+	/** `mxc://` URI of the image. */
+	url: string;
+	/** Human label from the pack; falls back to the shortcode. */
+	body: string;
+	usage: ImagePackUsage;
+	/** Display name of the pack this came from. */
+	packName: string;
+}
+interface ImagePackView {
+	/** Room that DECLARES the pack (not the room it was resolved for). */
+	roomId: string;
+	/** State key of the pack within its room; a room may declare several. */
+	stateKey: string;
+	/** Pack display name, falling back to the declaring room's name or id. */
+	displayName: string;
+	/**
+	 * How this pack reached the room: the user's personal pack, the room's
+	 * own pack, one inherited through the space hierarchy, or one the user
+	 * enabled globally. A `personal` pack has `roomId` and `stateKey` `""`:
+	 * it lives in account data, not in a room.
+	 */
+	source: "personal" | "global" | "room" | "space";
+	/** Pack avatar as `mxc://`, when it declares one. */
+	avatarUrl: string | null;
+	emotes: ImageEmoteView[];
+}
+interface ImagePackImage {
+	/** Shortcode without colons. Grammar: `[a-zA-Z0-9_+-]{1,100}`. */
+	shortcode: string;
+	/** `mxc://` URI, from {@link ChatClient.uploadImagePackImage}. */
+	url: string;
+	/** Label / alt text; `""` means the shortcode is the label. */
+	body: string;
+	/** Per-image usage; empty inherits the pack's. */
+	usage: ImagePackUsage[];
+}
+interface ImagePackDraft {
+	/** `""` falls back to the room's name for readers. */
+	displayName: string;
+	avatarUrl: string | null;
+	/** What the whole pack is for; empty means both emoticon and sticker. */
+	usage: ImagePackUsage[];
+	images: ImagePackImage[];
+}
+interface RoomImagePack extends ImagePackDraft {
+	roomId: string;
+	stateKey: string;
+	/** Whether the user enabled it everywhere (`m.image_pack.rooms`). */
+	enabledEverywhere: boolean;
+}
+interface GlobalImagePackView {
+	roomId: string;
+	stateKey: string;
+	/** Pack display name, when the pack's room state is available. */
+	displayName: string | null;
+	/** Name of the room declaring it, when that room is known. */
+	roomName: string | null;
+	/** How many images the pack holds; `null` when its state is unavailable. */
+	imageCount: number | null;
+}
+interface EmoteRef {
+	shortcode: string;
+	/** `mxc://` URI. */
+	url: string;
+	/** Label used as the image `alt`; falls back to the shortcode. */
+	body: string;
 }
 /**
  * One page of server-side room search results.
@@ -376,6 +456,13 @@ interface VoiceParticipant {
 	 * so a silent share is normal and must be shown, not guessed at.
 	 */
 	screenAudio: boolean;
+	/**
+	 * Their media reached us but could not be decrypted: we are missing their
+	 * frame key (or hold a wrong one), so what they send shows as black video and
+	 * silence with nothing else to explain it. Never true for ourselves. It clears
+	 * when a new key for them arrives, and returns if frames still fail.
+	 */
+	undecryptable: boolean;
 }
 interface VoiceSettings {
 	/** Remove the sound of the other side coming out of our speakers. Wanted without headphones. */
@@ -575,6 +662,39 @@ export interface EncryptedAttachment {
 	/** Version string (currently `"v2"`). */
 	v: string;
 }
+interface UrlPreview {
+	/** The link this preview describes (the one in the message body). */
+	url: string;
+	/** `og:site_name`, or null. */
+	siteName: string | null;
+	/** `og:title`, or null. A preview with neither title nor description is not returned. */
+	title: string | null;
+	/** `og:description`, or null. */
+	description: string | null;
+	/** The thumbnail, or null when the page names none the server could fetch. */
+	image: UrlPreviewImage | null;
+}
+interface UrlPreviewImage {
+	/** `mxc://` URI — resolve with `resolveMedia()`; for an encrypted thumbnail, the ciphertext's (use `file`). */
+	mxc: string;
+	/** Encrypted thumbnail of a send-side preview in an E2EE room; resolve with `resolveEncryptedMedia()`. */
+	file: EncryptedAttachment | null;
+	/** Intrinsic size, or null when unknown. */
+	width: number | null;
+	height: number | null;
+}
+interface UrlPreviewRequest {
+	/** An absolute http(s) URL. Anything else answers null with no request. */
+	url: string;
+	/** The room the link was seen in: it decides the encryption gate. */
+	roomId: string;
+	/**
+	 * Allow a request for a link seen in an ENCRYPTED room. Off by default:
+	 * the preview API hands the URL to the homeserver in the clear, which an
+	 * end-to-end encrypted room exists to avoid (Element disables it there too).
+	 */
+	allowEncrypted?: boolean;
+}
 interface OutgoingAttachment {
 	file: File | Blob;
 	/** Filename on the event; defaults to `File.name`, else `"file"`. */
@@ -654,6 +774,19 @@ export interface ChatClient {
 	 */
 	ownPresence: Subscribable<OwnPresenceView | null>;
 	/**
+	 * Do Not Disturb: silences notifications and is advertised to other users
+	 * through {@link PRESENCE_MODE_FIELD_KEY}. With {@link doNotDisturbSync} on
+	 * it follows the account's private account data on every device; off, it is
+	 * this device's own switch.
+	 */
+	doNotDisturb: Subscribable<boolean>;
+	/**
+	 * Whether Do Not Disturb follows the account across devices (default on).
+	 * A device-local preference: turning it off leaves this device's own
+	 * switch in charge and unchanged.
+	 */
+	doNotDisturbSync: Subscribable<boolean>;
+	/**
 	 * Our own rich activity, mirrored through user account data so changes
 	 * reach every device on this account on the next sync — unlike the public
 	 * `profileField()`, which is a cached REST read. `null` until account data
@@ -678,11 +811,55 @@ export interface ChatClient {
 	 */
 	loadMore(roomId: string): Promise<boolean>;
 	/**
+	 * Resolved custom-emoji packs for one room, nearest source first: the
+	 * room's own packs, packs inherited through its space hierarchy, then the
+	 * packs the user enabled globally in account data (MSC2545).
+	 *
+	 * Emotes are filtered to `usage: "emoticon"`; stickers are the same model
+	 * behind the other usage, not a second feed. Same-instance-per-room rule as
+	 * `timeline()`: two panes on one room share one snapshot.
+	 */
+	imagePacks(roomId: string): Subscribable<ImagePackView[]>;
+	/**
+	 * The packs `roomId` itself declares, every usage, for editing — one per
+	 * state key, sorted by state key. Same-instance-per-room rule as
+	 * `timeline()`.
+	 */
+	roomImagePacks(roomId: string): Subscribable<RoomImagePack[]>;
+	/** Packs the user enabled everywhere, in account-data order. */
+	globalImagePacks(): Subscribable<GlobalImagePackView[]>;
+	/**
+	 * Write one pack as `m.room.image_pack` state under `stateKey`; `null`
+	 * deletes it (an empty state event — state cannot be removed). Needs
+	 * {@link canEditImagePacks}. Rejects, naming the shortcode, when an image
+	 * has an invalid or duplicate shortcode or a non-`mxc://` url. Writing a
+	 * pack that so far only existed as legacy `im.ponies.room_emotes` upgrades
+	 * it: the stable event wins under the same state key.
+	 */
+	saveImagePack(roomId: string, stateKey: string, pack: ImagePackDraft | null): Promise<void>;
+	/** Upload one image for a pack and return its `mxc://` URI. */
+	uploadImagePackImage(file: Blob): Promise<string>;
+	/** Enable or disable a room's pack everywhere (`m.image_pack.rooms`). */
+	setImagePackEverywhere(roomId: string, stateKey: string, enabled: boolean): Promise<void>;
+	/**
+	 * The user's personal pack (`m.image_pack` account data, legacy
+	 * `im.ponies.user_emotes`): usable in every room, visible only to them
+	 * until they send one. `null` when they have none.
+	 */
+	personalImagePack(): Subscribable<ImagePackDraft | null>;
+	/** Replace the personal pack; `null` removes it. Rejects like {@link saveImagePack}. */
+	savePersonalImagePack(pack: ImagePackDraft | null): Promise<void>;
+	/**
 	 * Send one plaintext message. `replyToEventId`, when given, makes it a
 	 * rich reply: `m.relates_to.m.in_reply_to` on the wire plus a `> `-quoted
 	 * fallback body for clients that don't understand relations.
+	 *
+	 * `emotes` are the custom emotes the user picked; matching `:shortcode:`
+	 * tokens become MSC2545 `<img data-mx-emoticon>` elements in
+	 * `formatted_body` while `body` keeps the plain shortcode text. Empty means
+	 * plain text, exactly as before.
 	 */
-	send(roomId: string, body: string, replyToEventId?: string): Promise<void>;
+	send(roomId: string, body: string, replyToEventId?: string, emotes?: readonly EmoteRef[]): Promise<void>;
 	/**
 	 * Retry a failed send — the pending event the SDK left in `NOT_SENT`.
 	 * Resolves once the re-sent request settles; the map still surfaces a
@@ -719,13 +896,32 @@ export interface ChatClient {
 	 * Toggle our `emoji` reaction on a message: sends `m.reaction` when we
 	 * haven't reacted, redacts our reaction when we have. The feed maps the
 	 * result; the returned promise only signals the request finished.
+	 *
+	 * A custom emote reaction (MSC4027) passes the emote's `mxc://` URI as
+	 * `emoji` and its shortcode (no colons), which is sent alongside so other
+	 * clients can label it.
 	 */
-	toggleReaction(roomId: string, targetEventId: string, emoji: string): Promise<void>;
+	toggleReaction(roomId: string, targetEventId: string, emoji: string, shortcode?: string): Promise<void>;
+	/**
+	 * Sticker packs for a room (packs whose usage includes `sticker`), resolved
+	 * in the same order as {@link imagePacks}.
+	 */
+	stickerPacks(roomId: string): Subscribable<ImagePackView[]>;
+	/**
+	 * Send one pack image as an `m.sticker` event. The message appears in the
+	 * timeline as `type: "m.sticker"` with `content.url` (`mxc://`) and, when
+	 * the pack declares them, `content.info.w`/`h`.
+	 */
+	sendSticker(roomId: string, sticker: ImageEmoteView): Promise<void>;
 	/**
 	 * Replace our message's body via `m.replace`. Only our own messages can
 	 * be edited; the feed applies the latest edit from the sender.
+	 *
+	 * `emotes` behaves as in `send()`. When omitted, the emotes already in the
+	 * original message are recovered from its `formatted_body`, so editing a
+	 * message cannot silently downgrade its custom emotes to text.
 	 */
-	edit(roomId: string, targetEventId: string, newBody: string): Promise<void>;
+	edit(roomId: string, targetEventId: string, newBody: string, emotes?: readonly EmoteRef[]): Promise<void>;
 	/**
 	 * Send or clear our typing notification. `isTyping: false` clears it.
 	 * The server auto-expires after ~20s; callers should re-send or clear
@@ -827,6 +1023,16 @@ export interface ChatClient {
 	 * and decrypts it. Typically a `blob:` URL. Rejects on failure.
 	 */
 	resolveEncryptedMedia(file: EncryptedAttachment): Promise<string>;
+	/**
+	 * A link preview from the homeserver's URL preview API
+	 * (`/_matrix/client/v1/media/preview_url`, authenticated media), or null
+	 * when there is none to show. Never rejects: a failure is "no preview".
+	 * Answers are cached per URL for the session; a 4xx is remembered as
+	 * "none", a network error or 5xx may be asked again later. Refuses —
+	 * without a request — a non-http(s) URL, and a room that is encrypted
+	 * unless `allowEncrypted` is set.
+	 */
+	urlPreview(request: UrlPreviewRequest): Promise<UrlPreview | null>;
 	/**
 	 * Request browser notification permission from the user.
 	 *
@@ -1035,6 +1241,22 @@ export interface ChatClient {
 	 * bad value).
 	 */
 	setOwnPresence(presence: OwnPresenceState, statusMessage?: string): Promise<void>;
+	/**
+	 * Report that the user went idle (`true`) or came back (`false`). Idle
+	 * writes Away without remembering it as a chosen presence, only from a
+	 * chosen Online, and `false` undoes only what idle itself did — a manual
+	 * Away or Offline is never touched. The UI owns detecting inactivity.
+	 */
+	setIdle(idle: boolean): Promise<void>;
+	/**
+	 * The app is closing: report offline, but only from a chosen Online and
+	 * without remembering it (the next start restores Online). Best effort.
+	 */
+	announceExit(): Promise<void>;
+	/** Turn Do Not Disturb on or off (for every device while syncing). */
+	setDoNotDisturb(enabled: boolean): void;
+	/** Choose whether Do Not Disturb follows the account across devices. */
+	setDoNotDisturbSync(enabled: boolean): void;
 	/**
 	 * Publish our own rich activity to the account's sync-fed channel. `null`
 	 * is an explicit clear (other devices stop showing it); no profile-field
@@ -1666,7 +1888,7 @@ export interface NativeActivityButton {
  */
 export interface NativeActivity {
 	/** What the app is doing — the rich-presence vocabulary. */
-	readonly type: "playing" | "listening" | "watching" | "custom";
+	readonly type: "playing" | "listening" | "watching" | "competing" | "streaming" | "custom";
 	/** The headline, e.g. "Visual Studio Code", "VLC", "Spotify". */
 	readonly name: string;
 	/** A second line of context, e.g. a file or track name. */
@@ -1683,6 +1905,11 @@ export interface NativeActivity {
 	readonly buttons?: readonly NativeActivityButton[];
 	/** A short emoji to show by the headline. */
 	readonly emoji?: string;
+	/** Group size ("2 of 4"), when the producer has a party. */
+	readonly party?: {
+		readonly size: number;
+		readonly max: number;
+	};
 }
 /**
  * The native activity feed — the in-app view of what native apps (and, later,

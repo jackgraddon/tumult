@@ -5,7 +5,7 @@ import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { Browser, BrowserContext, Locator, Page } from "playwright";
-import { firefox } from "playwright";
+import { firefox, webkit } from "playwright";
 import type { PreviewServer } from "vite";
 import { build, preview } from "vite";
 
@@ -23,7 +23,7 @@ import { toHexColor } from "../../../packages/ui/src/theme/color.ts";
  * the shell's DOM survives real navigation, and that light mode really flips
  * every colour through the emitted CSS — the token pipeline end to end.
  *
- * Needs Firefox once: `pnpm exec playwright install firefox`, plus built
+ * Needs Firefox and WebKit once: `pnpm exec playwright install firefox webkit`, plus built
  * dependencies (`pnpm --filter @tumult/core build && pnpm --filter @tumult/theme
  * build`) for the theme CSS and the fake client's dist. Both are wired into the
  * package's `pretest:browser`.
@@ -578,6 +578,103 @@ describe("browser smoke test (fake client)", () => {
         );
     });
 
+    it("opens an image in the viewer, with image items in its context menu", async () => {
+        // The fake's two tail rows are images. The row must keep its height
+        // when the image becomes a button, and the viewer must return focus.
+        const image = page.locator("img.tumult-media-message-image").first();
+        await image.waitFor({ timeout: 10_000 });
+        assert.equal(await image.getAttribute("role"), "button");
+        assert.equal(await image.getAttribute("tabindex"), "0");
+        const row = page.locator(".tumult-row", { has: image }).first();
+        const before = (await row.boundingBox())?.height;
+
+        await image.click({ button: "right" });
+        const menu = page.locator(".tumult-message-menu");
+        await menu.waitFor();
+        for (const label of ["Open image", "Download", "Copy image", "Copy link"]) {
+            assert.ok(
+                await menu.getByRole("menuitem", { name: label, exact: true }).count(),
+                `the image menu lacks "${label}"`,
+            );
+        }
+        await menu.getByRole("menuitem", { name: "Open image", exact: true }).click();
+        const viewer = page.getByTestId("image-viewer");
+        await viewer.waitFor();
+        await viewer.locator("img.tumult-image-viewer-image").waitFor();
+        await page.keyboard.press("Escape");
+        await viewer.waitFor({ state: "detached" });
+
+        await image.focus();
+        await page.keyboard.press("Enter");
+        await viewer.waitFor();
+        assert.ok(await viewer.getByText("alice").count(), "the viewer should name the sender");
+        await page.keyboard.press("Escape");
+        await viewer.waitFor({ state: "detached" });
+        assert.ok(
+            await image.evaluate((el) => el === document.activeElement),
+            "focus should return to the image after the viewer closes",
+        );
+        const after = (await row.boundingBox())?.height;
+        assert.equal(after, before, "the row height must not change");
+    });
+
+    it("shows link previews under the first link, reserves the thumbnail, and honours the setting", async () => {
+        // The fake answers for example.com after a delay and its thumbnail
+        // bytes are a 100x100 SVG while the preview says 1200x630: a box with
+        // the PREVIEW's ratio can only be the reservation, never the decode.
+        const cards = page.getByTestId("link-preview");
+        const example = cards.filter({ hasText: "Example Domain" });
+        const embedded = cards.filter({ hasText: "Embedded preview" });
+        await example.waitFor({ timeout: 10_000 });
+        await embedded.waitFor({ timeout: 10_000 });
+        assert.equal(await example.count(), 1, "only the first link gets a card");
+
+        const row = page.locator(".tumult-row", { has: example });
+        const thumb = example.locator(".tumult-link-preview-image");
+        const before = { box: await thumb.boundingBox(), row: await row.boundingBox() };
+        await example.locator("img").waitFor({ timeout: 10_000 });
+        await page.waitForFunction(
+            () => {
+                const img = document.querySelector<HTMLImageElement>(".tumult-link-preview-image img");
+                return !!img && img.complete && img.naturalWidth > 0;
+            },
+            undefined,
+            { timeout: 10_000 },
+        );
+        const after = { box: await thumb.boundingBox(), row: await row.boundingBox() };
+        assert.ok(before.box && before.row && after.box && after.row, "card boxes");
+        assert.ok(
+            Math.abs(after.box.height - before.box.height) < 1 && Math.abs(after.row.height - before.row.height) < 1,
+            `decoding the thumbnail moved the row: ${before.row.height} -> ${after.row.height}`,
+        );
+        assert.ok(
+            Math.abs(after.box.width / after.box.height - 1200 / 630) < 0.02,
+            `thumbnail box ${after.box.width}x${after.box.height} does not follow the preview's 1200x630`,
+        );
+        assert.equal(await example.getAttribute("rel"), "noopener noreferrer nofollow");
+
+        // A sender's own preview is drawn with no request of its own.
+        const asked = await page.evaluate(
+            () => (window as unknown as { __tumultFake: { urlPreviewRequests: string[] } }).__tumultFake.urlPreviewRequests,
+        );
+        assert.ok(asked.length > 0 && asked.every((url) => url.startsWith("https://example.com/")), `asked: ${asked.join(", ")}`);
+
+        // The setting hides every card, and turning it back on restores them.
+        const setEnabled = async (on: boolean): Promise<void> => {
+            await page.locator(".tumult-userbar-gear").click();
+            await page.locator(".tumult-settings").waitFor({ timeout: 10_000 });
+            await page.getByRole("tab", { name: "Appearance" }).click();
+            const box = page.getByTestId("link-previews-enabled");
+            await (on ? box.check() : box.uncheck());
+            await page.keyboard.press("Escape");
+            await page.locator(".tumult-settings").waitFor({ state: "hidden", timeout: 5_000 });
+        };
+        await setEnabled(false);
+        await cards.first().waitFor({ state: "detached", timeout: 5_000 });
+        await setEnabled(true);
+        await example.waitFor({ timeout: 10_000 });
+    });
+
     it("marks a room read when it is opened, even with a tall timeline", async () => {
         // The old open path checked `isNearBottom()` BEFORE pinning, so a first
         // batch taller than the viewport never sent a receipt. Use the seeded
@@ -899,6 +996,16 @@ describe("browser smoke test (fake client)", () => {
         // the row's height, so it stays within the avatar beside it.
         const [shieldBox, avatarBox] = await Promise.all([shield.boundingBox(), alice.locator(".tumult-avatar").first().boundingBox()]);
         assert.ok(shieldBox && avatarBox && shieldBox.height <= avatarBox.height, `shield ${shieldBox?.height} taller than avatar ${avatarBox?.height}`);
+        // The shield takes exactly the dot's slot, so a verified row's avatar
+        // and name line up with an unverified one's.
+        const dotBox = await bob.locator(".tumult-member-dot").boundingBox();
+        assert.ok(dotBox && shieldBox, "both markers render");
+        assert.equal(shieldBox.width, dotBox.width, "the shield is wider than the presence dot");
+        const [aliceName, bobName] = await Promise.all([
+            alice.locator(".tumult-member-name").boundingBox(),
+            bob.locator(".tumult-member-name").boundingBox(),
+        ]);
+        assert.equal(aliceName?.x, bobName?.x, "a verified row's name is out of line with an unverified one's");
     });
 
     it("renders a member's activity from a profile field in place of the status line", async () => {
@@ -1116,7 +1223,7 @@ describe("browser smoke test (fake client)", () => {
         const tabNames = await page.locator(".tumult-settings-tab").allTextContents();
         assert.deepEqual(
             tabNames.map((name) => name.trim()),
-            ["My Account", "Activity", "Security", "Appearance", "Voice", "Themes", "Installed", "Plugin demo"],
+            ["My Account", "Activity", "Security", "Appearance", "Emoji", "Voice", "Notifications", "Themes", "Installed", "Plugin demo"],
             "the sidebar is not the shell's pages plus the plugin's",
         );
         // A plugin page that names no section lands under the Plugins heading.
@@ -1782,6 +1889,45 @@ describe("browser smoke test (fake client)", () => {
             () => document.querySelector(".tumult-shell-grid")?.getAttribute("data-roomlist") === "open",
             { timeout: 5_000 },
         );
+    });
+
+    it("lines the composer up with the user bar as one bottom band", async () => {
+        // Both heights derive from --layout-bottom-bar-height; this catches a
+        // padding or border drifting one of them off by a few pixels again.
+        await page.locator("a.tumult-guild-item:not([data-pinned])").first().click();
+        await page.locator(".tumult-room-item").first().click();
+        await page.waitForSelector(".tumult-composer-row", { timeout: 10_000 });
+        const root = page.locator("html");
+        const check = async (label: string) => {
+            const bar = await page.locator(".tumult-userbar").boundingBox();
+            const composer = await page.locator(".tumult-composer").boundingBox();
+            assert.ok(bar && composer, `${label}: the user bar or the composer did not render`);
+            assert.ok(Math.abs(bar.y - composer.y) <= 1, `${label}: top edges differ (${bar.y} vs ${composer.y})`);
+            assert.ok(
+                Math.abs(bar.y + bar.height - (composer.y + composer.height)) <= 1,
+                `${label}: bottom edges differ`,
+            );
+        };
+        try {
+            for (const density of [null, "compact"]) {
+                await root.evaluate(
+                    (el, d) => (d ? el.setAttribute("data-density", d) : el.removeAttribute("data-density")),
+                    density,
+                );
+                await check(`${density ?? "cozy"}, room list open`);
+                await page.getByLabel("Toggle room list").click();
+                await page.waitForFunction(
+                    () => document.querySelector(".tumult-shell-grid")?.getAttribute("data-roomlist") === "closed",
+                );
+                await check(`${density ?? "cozy"}, room list collapsed`);
+                await page.getByLabel("Toggle room list").click();
+                await page.waitForFunction(
+                    () => document.querySelector(".tumult-shell-grid")?.getAttribute("data-roomlist") === "open",
+                );
+            }
+        } finally {
+            await root.evaluate((el) => el.removeAttribute("data-density"));
+        }
     });
 
     it("sets a status from the user bar, and the bar shows it", async () => {
@@ -2526,6 +2672,12 @@ describe("browser smoke test (fake client)", () => {
         await page.locator("a.tumult-guild-item:not([data-pinned])").first().click();
         const active = page.locator('a.tumult-guild-item[aria-current="page"]').first();
         await active.waitFor({ timeout: 10_000 });
+        // The radius TRANSITIONS to the squircle; measured mid-flight it can
+        // still read the idle circle. Wait for the tile's (and its avatar's)
+        // transitions to finish, rather than sleeping a guessed duration.
+        await active.evaluate((node) =>
+            Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+        );
         const [activeTileRadius, activeAvatarRadius] = await Promise.all([
             active.evaluate((node) => getComputedStyle(node).borderRadius),
             active.locator(".tumult-avatar").evaluate((node) => getComputedStyle(node).borderRadius),
@@ -2680,6 +2832,65 @@ describe("browser smoke test (fake client)", () => {
         await fresh.close();
     });
 
+    it("draws emoji in WebKit: system font on macOS, bundled COLRv1 elsewhere", async () => {
+        // Safari once drew most picker emoji as BLANK cells: emoji.css offered
+        // it an OpenType-SVG build of Noto whose `glyf` outlines are all empty,
+        // so a glyph the face claimed but whose SVG was not painted came out as
+        // nothing. The bundled face is now COLRv1-only and the stack puts
+        // Apple Color Emoji first. What WebKit does with the bundle depends on
+        // the platform: macOS has the Apple font, so no bundled slice may load
+        // (and WebKit there cannot read COLRv1 anyway); Linux WebKit has no
+        // Apple font, so falling through to the bundled face is correct. Both
+        // must END with a painted colour emoji.
+        const engine = await webkit.launch();
+        try {
+            const target = await engine.newPage();
+            const fontRequests: string[] = [];
+            target.on("request", (request) => {
+                if (/\/fonts\/emoji\/.*\.woff2$/.test(request.url())) fontRequests.push(request.url());
+            });
+            await target.goto(`${origin}/login`, { waitUntil: "load" });
+            const probe = await target.evaluate(async () => {
+                const stack = getComputedStyle(document.documentElement).getPropertyValue("--font-emoji").trim();
+                await document.fonts.load(`16px ${stack}`, "\u{1F600}").catch(() => []);
+                await document.fonts.ready;
+                const canvas = document.createElement("canvas");
+                canvas.width = 64;
+                canvas.height = 64;
+                const ctx = canvas.getContext("2d");
+                let colored = 0;
+                if (ctx) {
+                    ctx.font = `32px ${stack}`;
+                    ctx.textBaseline = "top";
+                    ctx.fillText("\u{1F600}", 4, 4);
+                    const pixels = ctx.getImageData(0, 0, 64, 64).data;
+                    for (let i = 0; i < pixels.length; i += 4) {
+                        const [r, g, b, a] = [pixels[i] ?? 0, pixels[i + 1] ?? 0, pixels[i + 2] ?? 0, pixels[i + 3] ?? 0];
+                        if (a > 0 && !(r === g && g === b)) colored += 1;
+                    }
+                }
+                return {
+                    stack,
+                    colored,
+                    statuses: [...document.fonts].filter((face) => face.family.includes("Tumult Emoji")).map((face) => face.status),
+                };
+            });
+            assert.match(probe.stack, /^"Apple Color Emoji"/, "the emoji stack must try the Apple system font first");
+            assert.ok(probe.statuses.length > 0, "emoji.css declared no Tumult Emoji faces");
+            assert.ok(probe.colored > 0, "WebKit painted the emoji without colour (blank or monochrome)");
+            if (process.platform === "darwin") {
+                assert.equal(
+                    probe.statuses.includes("loaded"),
+                    false,
+                    `WebKit loaded a bundled emoji face (${probe.statuses.join(", ")}); Apple Color Emoji must win on macOS`,
+                );
+                assert.deepEqual(fontRequests, [], "WebKit downloaded a bundled emoji slice it cannot draw");
+            }
+        } finally {
+            await engine.close();
+        }
+    });
+
     // --- Shell polish: focus visibility and motion ---------------------------
 
     it("gives keyboard focus a ring on controls that declare none themselves", async () => {
@@ -2786,7 +2997,6 @@ describe("browser smoke test (fake client)", () => {
         // Alice sits at our own level (100): there is nothing to moderate.
         await openMessageMenu("react to this");
         for (const label of [
-            "Add reaction",
             "Reply",
             "Copy text",
             "Copy link",
@@ -2801,13 +3011,19 @@ describe("browser smoke test (fake client)", () => {
             "an equal-ranked sender must not offer a moderation delete",
         );
         const quickReactions = page.locator(
-            ".tumult-message-menu .tumult-quick-reactions .tumult-reaction-pick",
+            ".tumult-message-menu .tumult-quick-reactions .tumult-reaction-pick:not(.tumult-reaction-pick-more)",
+        );
+        assert.deepEqual(
+            (await quickReactions.allTextContents()).map((text) => text.trim()),
+            ["👍", "❤️", "😂", "🎉"],
+            "the inline quick-reaction row should carry the default custom four",
         );
         assert.equal(
-            await quickReactions.count(),
-            4,
-            "the inline quick-reaction row should carry four emoji",
+            await page.locator(".tumult-message-menu .tumult-quick-reactions .tumult-reaction-pick-more").count(),
+            1,
+            "the row ends with one button that opens the full picker",
         );
+        assert.equal(await menuItem("Add reaction").count(), 0, "the old reaction submenu is gone");
         // The menu lives in a body-level portal, so this also proves the row's
         // SCOPED styles travel with it (the menu chrome is global CSS).
         assert.equal(
@@ -2873,24 +3089,126 @@ describe("browser smoke test (fake client)", () => {
         );
 
         // It must still be clickable where it claims to be.
-        // 🚀 is deliberately absent from this fixture's existing reactions.
-        await popover.locator(".tumult-reaction-pick", { hasText: /^🚀$/ }).click();
-        await row.locator(".tumult-reaction-chip", { hasText: "🚀" }).waitFor({ timeout: 5_000 });
+        // 😂 is in the default quick bar and absent from the fixture's reactions.
+        await popover.locator(".tumult-reaction-quick-pick", { hasText: /^😂$/ }).click();
+        await row.locator(".tumult-reaction-chip", { hasText: "😂" }).waitFor({ timeout: 5_000 });
         await page.keyboard.press("Escape");
     });
 
+    it("reacts with a custom emote from the full picker (MSC4027)", async () => {
+        const row = page.locator(".tumult-virtual-row", { hasText: "react to this" }).first();
+        await row.scrollIntoViewIfNeeded();
+        // The "+" chip after the reactions opens the same picker as the hover bar.
+        await row.locator(".tumult-reaction-more").click();
+        const popover = page.locator(".tumult-reaction-popover");
+        await popover.locator(".tumult-emoji-search, input[type=search]").first().fill("blobcat");
+        await popover.locator('.tumult-emoji-cell[data-shortcode="blobcat"]').first().click();
+        // Keyed on the image, labelled by its shortcode, drawn as an image.
+        const chip = row.locator(".tumult-reaction-chip", { has: page.locator(".tumult-reaction-emote") });
+        await chip.waitFor({ timeout: 5_000 });
+        assert.equal(await chip.getAttribute("title"), ":blobcat:");
+        assert.equal(await chip.getAttribute("data-own"), "true");
+        // Toggling it again removes ours.
+        await chip.click();
+        await chip.waitFor({ state: "detached", timeout: 5_000 });
+    });
+
+    it("sends a sticker from the composer's sticker picker", async () => {
+        await page.locator(".tumult-composer-sticker-trigger").click();
+        const picker = page.locator(".tumult-sticker-picker");
+        await picker.waitFor({ timeout: 5_000 });
+        await picker.getByRole("button", { name: "Send sticker Party Parrot" }).click();
+        await picker.waitFor({ state: "detached", timeout: 5_000 });
+        const sticker = page.locator(".tumult-row .tumult-sticker").last();
+        await sticker.waitFor({ timeout: 5_000 });
+        assert.equal(await sticker.getAttribute("title"), "Party Parrot");
+        // A fixed box: the row cannot re-measure when the bytes land.
+        const box = await sticker.boundingBox();
+        assert.ok(box && Math.abs(box.width - box.height) < 1, `a sticker is drawn in a square box, got ${JSON.stringify(box)}`);
+    });
+
+    /** A 1×1 PNG: an upload the pack editor accepts, named for its shortcode. */
+    function packImage(name: string): { name: string; mimeType: string; buffer: Buffer } {
+        const png =
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+        return { name, mimeType: "image/png", buffer: Buffer.from(png, "base64") };
+    }
+
+    /** Type a partial shortcode and expect the composer to suggest the full one. */
+    async function expectSuggestion(partial: string, shortcode: string): Promise<void> {
+        const input = page.locator(".tumult-composer-input");
+        await input.fill(partial);
+        await page.locator(`.tumult-emoji-suggestion[data-shortcode="${shortcode}"]`).waitFor({ timeout: 5_000 });
+        await input.fill("");
+    }
+
+    it("adds an uploaded image to the personal pack and offers it in the composer", async () => {
+        await openSettingsPage("Emoji");
+        const personal = page.getByTestId("personal-pack");
+        await personal.waitFor({ timeout: 5_000 });
+        // The shortcode comes from the file name.
+        await personal.locator(".tumult-packs-file").setInputFiles(packImage("smoke_cat.png"));
+        const code = personal.getByRole("textbox", { name: /^Shortcode for image/ }).last();
+        await page.waitForFunction(
+            () => [...document.querySelectorAll<HTMLInputElement>(".tumult-packs-code-input")].some((i) => i.value === "smoke_cat"),
+            undefined,
+            { timeout: 5_000 },
+        );
+        assert.equal(await code.inputValue(), "smoke_cat");
+        await personal.getByRole("button", { name: "Save changes" }).click();
+        // Saved: the draft matches the feed again, so the actions go away.
+        await personal.getByRole("button", { name: "Save changes" }).waitFor({ state: "detached", timeout: 5_000 });
+        await page.keyboard.press("Escape");
+        await page.locator(".tumult-settings").waitFor({ state: "detached", timeout: 5_000 });
+
+        await expectSuggestion(":smoke_c", "smoke_cat");
+    });
+
+    it("creates a room emoji pack from room settings and offers it in that room", async () => {
+        await page.locator("a.tumult-guild-item:not([data-pinned])").first().click();
+        await page.locator(".tumult-room-item").first().click();
+        await page.getByRole("button", { name: "Room settings" }).click();
+        await page.getByRole("dialog", { name: "Room settings" }).waitFor({ timeout: 10_000 });
+        await page.getByRole("button", { name: "Manage emoji…" }).click();
+
+        const editor = page.locator(".tumult-packs-body");
+        await editor.waitFor({ timeout: 5_000 });
+        // An empty room offers "New pack" in its empty state; one with packs, under the list.
+        await editor.getByRole("button", { name: "New pack" }).first().click();
+        await editor.getByLabel("Pack name").fill("Smoke pack");
+        await editor.locator(".tumult-packs-file").setInputFiles(packImage("room_wave.png"));
+        await editor.locator(".tumult-packs-tile").first().waitFor({ timeout: 5_000 });
+        await page.getByRole("button", { name: "Create pack" }).click();
+        // The saved pack joins the list under its name, no longer "Not saved".
+        await editor.locator(".tumult-packs-item", { hasText: "Smoke pack" }).filter({ hasNotText: "Not saved" }).waitFor({ timeout: 5_000 });
+        await page.getByRole("button", { name: "Done" }).click();
+        await editor.waitFor({ state: "detached", timeout: 5_000 });
+        if (await page.getByRole("dialog", { name: "Room settings" }).isVisible()) await page.keyboard.press("Escape");
+
+        await expectSuggestion(":room_wa", "room_wave");
+    });
+
     it("reacts and inspects a message through the menu", async () => {
-        // Submenu: nested one level, opened by hover like a user would.
+        // One click from the menu's quick row.
         await openMessageMenu("react to this");
-        await menuItem("Add reaction").hover();
-        await page.waitForSelector(".tumult-reaction-grid", { timeout: 5_000 });
-        const palette = page.locator(".tumult-reaction-grid .tumult-reaction-pick");
-        assert.equal(await palette.count(), 8, "the submenu should carry the full palette");
+        const quickRow = page.locator(".tumult-message-menu .tumult-quick-reactions");
         // 🎉 is deliberately not one of the fixture's reactions.
-        await palette.filter({ hasText: /^🎉$/ }).click();
+        await quickRow.locator(".tumult-reaction-pick", { hasText: /^\s*🎉\s*$/ }).click();
 
         const reactedRow = page.locator(".tumult-virtual-row", { hasText: "react to this" }).first();
         await reactedRow.locator(".tumult-reaction-chip", { hasText: "🎉" }).waitFor({ timeout: 5_000 });
+
+        // The row's last button opens the full picker (the hover bar's own),
+        // which survives the menu closing and reacts from search.
+        await openMessageMenu("react to this");
+        await page.locator(".tumult-message-menu .tumult-reaction-pick-more").click();
+        await page.waitForSelector(".tumult-message-menu", { state: "detached", timeout: 5_000 });
+        const picker = page.locator(".tumult-reaction-popover .tumult-reaction-picker");
+        await picker.waitFor({ timeout: 5_000 });
+        await picker.locator(".tumult-emoji-search").fill("rocket");
+        await picker.locator('.tumult-emoji-cell[data-shortcode="rocket"]').first().click();
+        await reactedRow.locator(".tumult-reaction-chip", { hasText: "🚀" }).waitFor({ timeout: 5_000 });
+        await picker.waitFor({ state: "detached", timeout: 5_000 });
 
         // View source: the row-local dialog over the shared dialog chrome.
         await openMessageMenu("react to this");
@@ -2918,6 +3236,46 @@ describe("browser smoke test (fake client)", () => {
         );
         await dialog.locator(".tumult-dialog-button").click();
         await dialog.waitFor({ state: "hidden", timeout: 5_000 });
+    });
+
+    it("lets Settings → Emoji choose the menu's quick reactions", async () => {
+        await openSettingsPage("Emoji");
+        const section = page.getByTestId("quick-reactions");
+        await section.waitFor({ timeout: 5_000 });
+        assert.equal(await section.locator('input[name="tumult-quick-reactions"]:checked').inputValue(), "custom", "Custom is the default");
+        // Custom: swap the first slot through the shared picker.
+        await section.getByTestId("quick-slot-0").click();
+        const picker = page.locator(".tumult-emoji-popover .tumult-emoji-picker");
+        await picker.waitFor({ timeout: 5_000 });
+        await picker.locator(".tumult-emoji-search").fill("fire");
+        await picker.locator('.tumult-emoji-cell[data-shortcode="fire"]').first().click();
+        await picker.waitFor({ state: "detached", timeout: 5_000 });
+        assert.equal((await section.getByTestId("quick-slot-0").textContent())?.trim(), "🔥");
+        await page.keyboard.press("Escape");
+        await page.locator(".tumult-settings").waitFor({ state: "detached", timeout: 5_000 });
+
+        await openMessageMenu("react to this");
+        const quick = page.locator(".tumult-message-menu .tumult-quick-reactions .tumult-reaction-pick:not(.tumult-reaction-pick-more)");
+        assert.deepEqual((await quick.allTextContents()).map((text) => text.trim()), ["🔥", "❤️", "😂", "🎉"]);
+        await page.keyboard.press("Escape");
+        await page.waitForSelector(".tumult-message-menu", { state: "detached", timeout: 5_000 });
+
+        // Most recent: the newest picks lead (🔥 and 🚀 were just picked).
+        await openSettingsPage("Emoji");
+        await section.locator('input[name="tumult-quick-reactions"][value="recent"]').check({ force: true });
+        await page.keyboard.press("Escape");
+        await page.locator(".tumult-settings").waitFor({ state: "detached", timeout: 5_000 });
+        await openMessageMenu("react to this");
+        await page.waitForFunction(
+            () => document.querySelector(".tumult-message-menu .tumult-quick-reactions .tumult-reaction-pick")?.textContent?.trim() === "🔥",
+            undefined,
+            { timeout: 5_000 },
+        );
+        const recent = (await quick.allTextContents()).map((text) => text.trim());
+        assert.deepEqual(recent.slice(0, 2), ["🔥", "🚀"], `recents should lead: ${recent.join(" ")}`);
+        assert.equal(recent.length, 4);
+        await page.keyboard.press("Escape");
+        await page.waitForSelector(".tumult-message-menu", { state: "detached", timeout: 5_000 });
     });
 
     it("confirms, then deletes a message from the menu when we outrank its sender", async () => {

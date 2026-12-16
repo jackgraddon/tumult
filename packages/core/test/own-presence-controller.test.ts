@@ -42,6 +42,7 @@ function stubMatrix(server: { current: Presence; read?: () => Promise<Presence> 
         reads: 0,
         writes: [] as Array<{ presence: string; status_msg?: string }>,
         getUserId: () => "@alice:example.com",
+        getAccountData: () => undefined,
         getPresence: async () => {
             matrix.reads += 1;
             return server.read ? server.read() : { ...server.current };
@@ -65,6 +66,35 @@ describe("OwnPresenceController", () => {
         await ctl.announce();
         assert.deepEqual(matrix.writes, [{ presence: "unavailable", status_msg: "Busy" }]);
         assert.deepEqual(ctl.feed.get(), { presence: "unavailable", statusMessage: "Busy" });
+    });
+
+    it("announce adopts an Away set elsewhere instead of overwriting it", async () => {
+        const matrix = stubMatrix({ current: { presence: "unavailable", status_msg: "brb" } });
+        const ctl = new OwnPresenceController(context(() => matrix));
+        await ctl.announce();
+        assert.deepEqual(matrix.writes, []);
+        assert.deepEqual(ctl.feed.get(), { presence: "unavailable", statusMessage: "brb" });
+    });
+
+    it("announce does not fight a chosen Offline when the server says offline", async () => {
+        const matrix = stubMatrix({ current: { presence: "offline" } });
+        const ctl = new OwnPresenceController(context(() => matrix, { [PRESENCE_KEY]: JSON.stringify("offline") }));
+        await ctl.announce();
+        assert.deepEqual(matrix.writes, []);
+    });
+
+    it("refuses a presence value outside the spec and keeps the last snapshot", async () => {
+        const matrix = stubMatrix({ current: { presence: "busy" as never } });
+        const ctl = new OwnPresenceController(context(() => matrix));
+        const originalError = console.error;
+        console.error = () => {};
+        try {
+            await ctl.announce();
+        } finally {
+            console.error = originalError;
+        }
+        assert.equal(ctl.feed.get(), null);
+        assert.deepEqual(matrix.writes, []);
     });
 
     it("announce defaults the choice to online and writes nothing when the server agrees", async () => {
@@ -128,9 +158,14 @@ describe("OwnPresenceController", () => {
         it("start announces now and on every heartbeat until stop() clears the interval", async () => {
             const matrix = stubMatrix({ current: { presence: "online" } });
             const ctl = new OwnPresenceController(context(() => matrix));
+            const settle = async (): Promise<void> => {
+                for (let i = 0; i < 5; i++) await Promise.resolve();
+            };
             ctl.start(matrix);
+            await settle();
             assert.equal(matrix.reads, 1);
             mock.timers.tick(OWN_PRESENCE_HEARTBEAT_MS);
+            await settle();
             assert.equal(matrix.reads, 2);
             ctl.stop();
             ctl.stop();
@@ -154,5 +189,70 @@ describe("OwnPresenceController", () => {
             mock.timers.tick(OWN_PRESENCE_REFRESH_MS);
             assert.equal(matrix.reads, startReads + 1);
         });
+    });
+});
+
+describe("OwnPresenceController idle", () => {
+    it("goes Away without remembering it, and restores Online only for its own idle", async () => {
+        const matrix = stubMatrix({ current: { presence: "online", status_msg: "hi" } });
+        const ctx = context(() => matrix);
+        const ctl = new OwnPresenceController(ctx);
+        await ctl.announce();
+        await ctl.setIdle(true);
+        assert.deepEqual(matrix.writes.at(-1), { presence: "unavailable", status_msg: "hi" });
+        assert.equal(ctx.data.get(PRESENCE_KEY), undefined, "idle is not a chosen presence");
+        await ctl.setIdle(false);
+        assert.deepEqual(matrix.writes.at(-1), { presence: "online", status_msg: "hi" });
+        const writes = matrix.writes.length;
+        await ctl.setIdle(false);
+        assert.equal(matrix.writes.length, writes, "coming back without having idled writes nothing");
+    });
+
+    it("leaves a manual Away alone", async () => {
+        const matrix = stubMatrix({ current: { presence: "unavailable" } });
+        const ctl = new OwnPresenceController(context(() => matrix, { [PRESENCE_KEY]: JSON.stringify("unavailable") }));
+        await ctl.announce();
+        await ctl.setIdle(true);
+        await ctl.setIdle(false);
+        assert.deepEqual(matrix.writes, []);
+    });
+});
+
+describe("OwnPresenceController exit and Do Not Disturb", () => {
+    it("announceExit writes offline from a chosen Online without remembering it", async () => {
+        const matrix = stubMatrix({ current: { presence: "online", status_msg: "hi" } });
+        const ctx = context(() => matrix);
+        const ctl = new OwnPresenceController(ctx);
+        await ctl.announce();
+        await ctl.announceExit();
+        assert.deepEqual(matrix.writes.at(-1), { presence: "offline", status_msg: "hi" });
+        assert.equal(ctx.data.get(PRESENCE_KEY), undefined);
+    });
+
+    it("announceExit leaves a chosen Away alone", async () => {
+        const matrix = stubMatrix({ current: { presence: "unavailable" } });
+        const ctl = new OwnPresenceController(context(() => matrix, { [PRESENCE_KEY]: JSON.stringify("unavailable") }));
+        await ctl.announce();
+        await ctl.announceExit();
+        assert.deepEqual(matrix.writes, []);
+    });
+
+    it("start restores Online over an exit-offline left behind", async () => {
+        const matrix = stubMatrix({ current: { presence: "offline" } });
+        const ctl = new OwnPresenceController(context(() => matrix));
+        ctl.start(matrix);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        ctl.stop();
+        assert.deepEqual(matrix.writes, [{ presence: "online" }]);
+    });
+
+    it("Do Not Disturb persists, publishes, and is forgotten on logout", () => {
+        const ctx = context(() => null);
+        const ctl = new OwnPresenceController(ctx);
+        ctl.setDoNotDisturb(true);
+        assert.equal(ctl.dnd.get(), true);
+        assert.equal(new OwnPresenceController(ctx).dnd.get(), true, "survives a reload");
+        ctl.forget();
+        assert.equal(ctl.dnd.get(), false);
     });
 });

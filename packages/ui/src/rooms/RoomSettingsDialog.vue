@@ -22,6 +22,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     close: [];
+    /** Open the emoji-pack manager for this room (the shell swaps dialogs). */
+    manageEmoji: [];
 }>();
 
 const name = ref("");
@@ -267,6 +269,17 @@ function submit(): void {
             />
             <p class="tumult-dialog-hint">
                 The address people use to find and join this room. Leave empty to remove it.
+            </p>
+        </div>
+        <div class="tumult-dialog-field tumult-settings-field">
+            <span class="tumult-dialog-label">Emoji</span>
+            <div class="tumult-settings-avatar-actions">
+                <button type="button" class="tumult-dialog-button" @click="emit('manageEmoji')">
+                    Manage emoji…
+                </button>
+            </div>
+            <p class="tumult-dialog-hint">
+                Custom emoji packs everyone here can use{{ props.room?.isSpace ? ", in this space and its rooms" : "" }}.
             </p>
         </div>
         <div v-if="offersCalls && power" class="tumult-dialog-field">

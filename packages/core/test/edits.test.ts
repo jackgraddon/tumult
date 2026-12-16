@@ -20,7 +20,7 @@ function editEvent(over: Record<string, unknown> = {}): MatrixEvent {
 describe("collectEdits", () => {
     it("collects the replacement body by target", () => {
         const edits = collectEdits([editEvent()]);
-        assert.deepEqual(edits.get("$target:x"), { body: "edited body", senderId: "@alice:localhost" });
+        assert.deepEqual(edits.get("$target:x"), { body: "edited body", senderId: "@alice:localhost", formattedBody: null });
     });
 
     it("latest edit wins", () => {

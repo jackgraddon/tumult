@@ -18,6 +18,7 @@ import {
     activityProgress,
     activityStatusText,
     createActivity,
+    isExpired,
     parseActivity,
     sameActivity,
 } from "../src/activity/document.ts";
@@ -295,6 +296,19 @@ describe("first-party activity document", () => {
     });
 });
 
+describe("isExpired", () => {
+    it("treats a missing expiry as never and a past one as expired", () => {
+        const base = { v: 1, type: "playing", name: "x" } as const;
+        assert.equal(isExpired(base, 5), false);
+        assert.equal(isExpired({ ...base, expiresAt: 10 }, 9), false);
+        assert.equal(isExpired({ ...base, expiresAt: 10 }, 10), true);
+        assert.equal(isExpired(null), false);
+        // A finished track from a client that never stamped an expiry.
+        assert.equal(isExpired({ ...base, endsAt: 1000 }, 1000 + 4 * 60_000), false);
+        assert.equal(isExpired({ ...base, endsAt: 1000 }, 1000 + 5 * 60_000), true);
+    });
+});
+
 describe("ActivityController precedence", () => {
     it("publishes native activity over the manual one and restores the draft on clear", async () => {
         const h = harness();
@@ -508,6 +522,65 @@ describe("ActivityController precedence", () => {
         await tick();
         await tick();
         assert.equal(h.field.get(), null, "the native clear does not resurrect the stale local draft");
+        controller.stop();
+    });
+
+    it("publishes native activity as live with an expiry", async () => {
+        const h = harness();
+        const controller = new ActivityController(h.client, h.native);
+        await controller.start("@alice-a:example.com");
+        h.native.set({ type: "listening", name: "Song" });
+        await tick();
+        const doc = parseActivity(h.field.get());
+        assert.equal(doc?.live, true);
+        assert.ok((doc?.expiresAt ?? 0) > Date.now());
+        assert.equal(controller.draft.value, null, "a live document is never a manual draft");
+        controller.stop();
+    });
+
+    it("clears a stale live document left by a quit producer, keeping the manual draft", async () => {
+        const stale = { v: 1, type: "listening", name: "Old song", live: true, expiresAt: Date.now() + 120_000 };
+        const h = harness(stale, null);
+        // Our own device wrote it last session (account data carries the writer).
+        h.ownActivity.set({ document: stale, updatedAt: 1, deviceId: "LOCALDEVICE" });
+        const controller = new ActivityController(h.client, h.native);
+        await controller.start("@alice-a:example.com");
+        await tick();
+        await tick();
+        assert.equal(h.field.get(), null, "the stale native activity is cleared without a manual Clear");
+        assert.equal(controller.draft.value, null);
+        controller.stop();
+    });
+
+    it("never adopts a stale live document, and a native clear does not resurrect it", async () => {
+        const stale = { v: 1, type: "listening", name: "Old song", live: true, expiresAt: Date.now() + 120_000 };
+        const h = harness(stale, null);
+        const controller = new ActivityController(h.client, h.native);
+        await controller.start("@alice-a:example.com");
+        await tick();
+        h.native.set({ type: "playing", name: "New game" });
+        await tick();
+        h.native.set(null);
+        await tick();
+        await tick();
+        assert.equal(h.field.get(), null);
+        controller.stop();
+    });
+
+    it("clears the status message when its clear-after passes, and not a different one", async () => {
+        const h = harness();
+        h.presence.set({ presence: "online", statusMessage: "In a meeting" });
+        const controller = new ActivityController(h.client, h.native);
+        await controller.start("@alice-a:example.com");
+        controller.setStatusExpiry("In a meeting", Date.now() - 1);
+        await tick();
+        assert.equal(h.presence.get()?.statusMessage, undefined, "an expired status is cleared");
+        assert.equal(h.presenceWrites.at(-1), undefined);
+
+        h.presence.set({ presence: "online", statusMessage: "Other" });
+        controller.setStatusExpiry("In a meeting", Date.now() - 1);
+        await tick();
+        assert.equal(h.presence.get()?.statusMessage, "Other", "a status changed since is left alone");
         controller.stop();
     });
 

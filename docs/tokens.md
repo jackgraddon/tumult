@@ -11,7 +11,7 @@ the token — an installed theme is a sparse overlay on this document (see
 references rather than colours: overriding the primitive they point at moves
 everything built on it.
 
-**315 tokens** — 92 primitives, 110 semantic, 113 component.
+**338 tokens** — 93 primitives, 112 semantic, 133 component.
 
 ## Primitives
 
@@ -56,7 +56,8 @@ everything built on it.
 | `--prim-radius-md` | radius | `0.5rem` | Default radius. |
 | `--prim-radius-lg` | radius | `0.625rem` | Large radius. |
 | `--prim-radius-full` | radius | `9999px` | Pills / avatars. |
-| `--prim-font-sans` | typography | `Figtree, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, "Tumult Emoji", "Noto Color Emoji", sans-serif` | UI font stack. |
+| `--prim-font-sans` | typography | `Figtree, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial` | UI text font stack, without emoji or a generic family (`font-sans` appends the emoji stack, which ends in one). |
+| `--prim-font-emoji` | typography | `"Apple Color Emoji", "Tumult Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif` | Emoji font stack: "Apple Color Emoji" where installed (Apple platforms), else the bundled "Tumult Emoji" (Noto Color Emoji, COLRv1), then system emoji fallbacks and a generic family. |
 | `--prim-font-mono` | typography | `ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace` | Mono stack. |
 | `--prim-text-2xs` | typography | `0.5625rem` | 9px. |
 | `--prim-text-xs` | typography | `0.75rem` | 12px. |
@@ -158,7 +159,8 @@ everything built on it.
 | `--radius-md` | radius | `var(--prim-radius-md)` | Semantic radius md. |
 | `--radius-lg` | radius | `var(--prim-radius-lg)` | Semantic radius lg. |
 | `--radius-full` | radius | `var(--prim-radius-full)` | Semantic radius full. |
-| `--font-sans` | typography | `var(--prim-font-sans)` | UI font. |
+| `--font-sans` | typography | `var(--prim-font-sans), var(--font-emoji)` | UI font. The built-in theme composes it as the text stack followed by `font-emoji`, so a theme that replaces it should end it with `var(--font-emoji)` to keep emoji. |
+| `--font-emoji` | typography | `var(--prim-font-emoji)` | Emoji font. Defaults to Apple Color Emoji on Apple platforms and the bundled "Tumult Emoji" (Noto Color Emoji, COLRv1) elsewhere; name an installed family to use it instead. Themes cannot load fonts, so keep a fallback after it. |
 | `--font-mono` | typography | `var(--prim-font-mono)` | Mono font. |
 | `--text-2xs` | typography | `var(--prim-text-2xs)` | 9px. |
 | `--text-xs` | typography | `var(--prim-text-xs)` | 12px. |
@@ -194,7 +196,7 @@ everything built on it.
 | `--timeline-gutter-width` | size | `var(--prim-size-md)` | Message gutter. |
 | `--badge-min-size` | size | `var(--prim-size-xs)` | Unread badge. |
 | `--presence-dot-size` | size | `var(--prim-size-2xs)` | Presence dot. |
-| `--verified-badge-size` | size | `var(--prim-size-xs)` | Verified-identity shield (replaces the presence dot). |
+| `--verified-badge-size` | size | `var(--presence-dot-size)` | Verified-identity shield (replaces the presence dot). Its slot is always the dot's width, so rows line up with or without it. |
 | `--border-width` | border-width | `var(--prim-border-width)` | Default border. |
 | `--border-width-medium` | border-width | `var(--prim-border-width-medium)` | Thin ring (hollow presence dot). |
 | `--border-width-strong` | border-width | `var(--prim-border-width-strong)` | Emphasis border. |
@@ -219,6 +221,7 @@ everything built on it.
 | `--layout-menu-min-width` | layout | `var(--prim-layout-menu-min)` | Menu minimum width. |
 | `--layout-profile-card-width` | layout | `var(--prim-layout-profile-card)` | Member profile card width (the popover a member row opens). |
 | `--layout-dialog-width` | layout | `28rem` | Dialog width before viewport clamp. |
+| `--layout-bottom-bar-height` | layout | `56px` | Height of the bottom band: the user bar and the composer's input row share it, so their top edges line up. |
 | `--layout-voice-stage-height` | layout | `22rem` | Height of the video stage above the timeline. Tiles are fitted inside it, never scrolled. |
 | `--layout-voice-strip-height` | layout | `7rem` | Height of the row of small tiles beside a spotlit participant or screen. |
 | `--layout-settings-nav-width` | layout | `14rem` | Settings sidebar width. |
@@ -241,7 +244,7 @@ everything built on it.
 | `--rail-tile-motion-ease` | motion | `var(--motion-ease)` | Rail tile idle → active easing. |
 | `--userbar-bg` | color | `var(--surface-raised)` | User bar background. |
 | `--userbar-border` | color | `var(--border-default)` | User bar top border. |
-| `--userbar-height` | size | `56px` | User bar height. |
+| `--userbar-height` | size | `var(--layout-bottom-bar-height)` | User bar height (top border included). |
 | `--userbar-padding-x` | spacing | `var(--space-2)` | User bar horizontal padding. |
 | `--userbar-gap` | spacing | `var(--space-2)` | Gap between the avatar and the status text. |
 | `--roomlist-bg` | color | `var(--surface-pane)` | Room list background. |
@@ -270,9 +273,19 @@ everything built on it.
 | `--media-video-max-width` | size | `360px` | Inline video max width. |
 | `--media-video-max-height` | size | `280px` | Inline video max height. |
 | `--media-audio-max-width` | size | `320px` | Inline audio max width. |
+| `--link-preview-bg` | color | `var(--surface-raised)` | Link preview card background. |
+| `--link-preview-border` | color | `var(--border-default)` | Link preview card outline. |
+| `--link-preview-accent` | color | `var(--accent)` | Link preview card leading accent bar. |
+| `--link-preview-accent-width` | border-width | `var(--border-width-accent)` | Link preview card leading accent bar width. |
+| `--link-preview-radius` | radius | `var(--control-radius)` | Link preview card and thumbnail corner radius. |
+| `--link-preview-padding` | spacing | `var(--space-3)` | Link preview card padding. |
+| `--link-preview-gap` | spacing | `var(--space-1)` | Gap between a link preview's site, title, description and thumbnail. |
+| `--link-preview-max-width` | size | `432px` | Link preview card max width. |
+| `--link-preview-image-max-height` | size | `240px` | Link preview thumbnail max height. |
 | `--composer-bg` | color | `var(--surface-pane)` | Composer background. |
 | `--composer-input-bg` | color | `var(--surface-inset)` | Composer input background. |
 | `--composer-input-border` | color | `var(--border-default)` | Composer input border. |
+| `--composer-row-height` | size | `var(--layout-bottom-bar-height)` | Minimum height of the composer's input row, top border included; matches the user bar by default. |
 | `--composer-attachment-width` | size | `160px` | Width of one staged attachment card in the composer tray. |
 | `--composer-attachment-thumb-height` | size | `96px` | Height of a staged attachment's thumbnail / file-icon box. |
 | `--members-bg` | color | `var(--surface-pane)` | Members pane. |
@@ -338,7 +351,17 @@ everything built on it.
 | `--banner-action-hover` | color | `var(--surface-hover-contrast)` | Banner action hover. |
 | `--picker-results-max-height` | size | `12rem` | User picker results height. |
 | `--emoji-inline-size` | size | `22px` | Side of one custom emote rendered inline in a message (MSC2545). |
-| `--emoji-picker-width` | layout | `320px` | Emoji picker panel width. |
-| `--emoji-picker-height` | size | `380px` | Emoji picker panel height. |
-| `--emoji-picker-cell-size` | size | `32px` | One emoji cell's square side in the picker grid. |
+| `--emoji-picker-width` | layout | `368px` | Emoji picker panel width. |
+| `--emoji-picker-height` | size | `440px` | Emoji picker panel height. |
+| `--emoji-picker-cell-size` | size | `40px` | Minimum side of one square emoji cell in the picker grid. |
+| `--emoji-picker-glyph-size` | size | `1.625rem` | Size of one emoji (or custom emote) inside a picker cell. |
+| `--emoji-picker-preview-size` | size | `2rem` | Size of the highlighted emoji in the picker's preview footer. |
+| `--emoji-pack-dialog-width` | layout | `46rem` | Width of the room emoji-pack manager dialog before viewport clamp. |
+| `--emoji-pack-list-width` | layout | `12rem` | Width of the pack list column in the emoji-pack manager. |
+| `--emoji-pack-tile-width` | size | `7.5rem` | Minimum width of one image tile in the emoji-pack editor grid. |
+| `--emoji-pack-image-size` | size | `48px` | Side of one emote preview in the emoji-pack editor. |
+| `--emoji-personal-pack-min-height` | size | `14rem` | Minimum height of the personal emoji pack editor on the Emoji settings page. |
+| `--reaction-glyph-size` | size | `1.125rem` | Size of the emoji or custom emote inside a reaction chip. |
+| `--sticker-size` | size | `160px` | Side of the box a sticker message is drawn in (it keeps its aspect inside). |
+| `--sticker-picker-cell-size` | size | `88px` | Side of one sticker tile in the sticker picker. |
 | `--emoji-suggestion-max-height` | size | `14rem` | Height cap of the composer's inline shortcode suggestions. |

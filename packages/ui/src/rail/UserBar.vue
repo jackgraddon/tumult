@@ -39,6 +39,7 @@ const emit = defineEmits<{
 // not bootstrapped in start()), so reading them before start() is safe.
 const profile = useSubscribable(props.client.profile);
 const ownPresence = useSubscribable(props.client.ownPresence);
+const doNotDisturb = useSubscribable(props.client.doNotDisturb);
 
 const name = computed(() => profile.value?.displayName ?? props.session?.userId ?? "Signed out");
 const status = computed(() => ownPresence.value?.statusMessage ?? null);
@@ -52,6 +53,7 @@ const activity = useActivity(() => props.session?.userId ?? "");
 const presence = computed(() => ownPresence.value?.presence ?? "unknown");
 
 function presenceTitle(): string {
+    if (doNotDisturb.value && (presence.value === "online" || presence.value === "unavailable")) return "Do not disturb";
     if (presence.value === "online") return "Online";
     if (presence.value === "unavailable") return "Away";
     if (presence.value === "offline") return "Offline";
@@ -74,6 +76,7 @@ function presenceTitle(): string {
                         <span
                             class="tumult-userbar-dot"
                             :data-presence="presence"
+                            :data-dnd="doNotDisturb && (presence === 'online' || presence === 'unavailable') ? '' : null"
                             :title="presenceTitle()"
                             aria-hidden="true"
                         />
@@ -182,6 +185,9 @@ function presenceTitle(): string {
 }
 .tumult-userbar-dot[data-presence="offline"] {
     background: var(--text-muted);
+}
+.tumult-userbar-dot[data-dnd] {
+    background: var(--danger);
 }
 .tumult-userbar-dot[data-presence="unknown"] {
     border-color: var(--text-muted);

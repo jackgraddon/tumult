@@ -17,8 +17,15 @@ export async function readOwnPresence(matrix: MatrixClient): Promise<OwnPresence
     const userId = matrix.getUserId();
     if (!userId) throw new Error("No session");
     const status = await matrix.getPresence(userId);
+    // The wire value is untrusted: a server or bridge may answer something
+    // outside the spec ("busy"). Refuse it rather than cast, so callers keep
+    // their last honest snapshot.
+    const presence = status.presence as string;
+    if (presence !== "online" && presence !== "offline" && presence !== "unavailable") {
+        throw new Error(`Unrecognised presence "${presence}"`);
+    }
     return {
-        presence: status.presence,
+        presence,
         // `status_msg` is absent when unset — never invent an empty message.
         statusMessage: status.status_msg ? status.status_msg : null,
     };

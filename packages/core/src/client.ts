@@ -29,6 +29,10 @@ import type {
     DeviceView,
     EncryptedAttachment,
     ImagePackView,
+    ImageEmoteView,
+    ImagePackDraft,
+    GlobalImagePackView,
+    RoomImagePack,
     EmoteRef,
     LoginParams,
     MemberView,
@@ -50,9 +54,12 @@ import type {
     Subscription,
     ThreadSummary,
     TypingState,
+    UrlPreview,
+    UrlPreviewRequest,
     UserSearchResult,
     VerificationState,
 } from "./contract.ts";
+import { PRESENCE_MODE_FIELD_KEY } from "./contract.ts";
 import { Observable } from "./observable.ts";
 import { CryptoController } from "./crypto/controller.ts";
 import { resendAfterOutage, sendTextMessage, retryTextMessage } from "./rooms/send.ts";
@@ -62,6 +69,7 @@ import { emotesFromContent } from "./rooms/emotes.ts";
 import { redactEvent } from "./rooms/redact.ts";
 import { searchRoomHistory } from "./rooms/search.ts";
 import { toggleReaction } from "./rooms/reactions.ts";
+import { STICKER_EVENT_TYPE, stickerContent } from "./rooms/stickers.ts";
 import { OwnPresenceController } from "./rooms/own-presence-controller.ts";
 import { OwnActivityController } from "./activity/own-activity-controller.ts";
 import { ProfileController } from "./rooms/profile-controller.ts";
@@ -81,11 +89,14 @@ import { TypingTracker } from "./typing/tracker.ts";
 import { ThreadTracker } from "./threads/tracker.ts";
 import { MembersTracker } from "./rooms/members.ts";
 import { banMember, kickMember, PowerLevelsTracker, setMemberPowerLevel, unbanMember } from "./rooms/moderation.ts";
-import { ImagePackTracker } from "./rooms/image-packs.ts";
+import { currentPackContent, declaredImageInfo, ImagePackTracker } from "./rooms/image-packs.ts";
+import { savePersonalImagePack, saveImagePack, setImagePackEverywhere, uploadImagePackImage } from "./rooms/image-pack-writes.ts";
+import type { PackWriter } from "./rooms/image-pack-writes.ts";
 import { MediaResolver } from "./media/resolver.ts";
 import { NotificationTracker } from "./notifications/tracker.ts";
 import { PresencePoller } from "./rooms/presence.ts";
 import { RoomListPublisher } from "./rooms/room-list.ts";
+import { UrlPreviews } from "./media/url-preview.ts";
 import { onDecryptedRebuild, TimelineFeed } from "./timeline/feed.ts";
 import { VerificationManager } from "./verification/manager.ts";
 import { OAuthLogin, type AuthNavigator, type ClientMetadata } from "./auth/oauth.ts";
@@ -181,6 +192,7 @@ export class MatrixChatClient implements ChatClient {
     private readonly cryptoCtl: CryptoController;
     /** The published room list, its warm seed and shell cache (rooms/room-list.ts). */
     private readonly roomList: RoomListPublisher;
+    private readonly urlPreviews: UrlPreviews;
     /** Sync loop actually running; set in bootstrap before startClient. */
     private activeSyncMode: ActiveSyncMode = "classic";
 
@@ -252,10 +264,13 @@ export class MatrixChatClient implements ChatClient {
             createE2EEWorker: options.createE2EEWorker ?? null,
         });
         this.profileCtl = new ProfileController(this.ctx);
-        this.ownPresenceCtl = new OwnPresenceController(this.ctx);
+        this.ownPresenceCtl = new OwnPresenceController(this.ctx, (dnd) =>
+            this.profileCtl.setField(PRESENCE_MODE_FIELD_KEY, dnd ? "dnd" : null),
+        );
         this.ownActivityCtl = new OwnActivityController(this.ctx);
         this.cryptoCtl = new CryptoController(this.ctx, { rebuildTimelines: () => this.timelines?.rebuildAll() });
         this.roomList = new RoomListPublisher(this.ctx);
+        this.urlPreviews = new UrlPreviews(this.ctx);
     }
 
     public get session(): Subscribable<SessionView | null> {
@@ -308,6 +323,14 @@ export class MatrixChatClient implements ChatClient {
 
     public get ownPresence(): Subscribable<OwnPresenceView | null> {
         return this.ownPresenceCtl.feed;
+    }
+
+    public get doNotDisturb(): Subscribable<boolean> {
+        return this.ownPresenceCtl.dnd;
+    }
+
+    public get doNotDisturbSync(): Subscribable<boolean> {
+        return this.ownPresenceCtl.dndSync;
     }
 
     public get ownActivity(): Subscribable<OwnActivityView | null> {
@@ -531,6 +554,7 @@ export class MatrixChatClient implements ChatClient {
                     (presence) => this._members?.applyPollPresence(presence),
                     undefined,
                     () => this.priorityPresenceIds(),
+                    (keep) => this._members?.prunePolled(keep),
                 );
                 this._presence.start();
             }
@@ -547,7 +571,7 @@ export class MatrixChatClient implements ChatClient {
             // support check is needed for this private, sync-fed copy.
             this.ownActivityCtl.start(client);
             this._media = new MediaResolver(client);
-            this._notifications = new NotificationTracker(client);
+            this._notifications = new NotificationTracker(client, () => this.ownPresenceCtl.dnd.get());
             this._notifications.subscribe(() => this.publishNotifications());
             this.publishNotifications();
             // Key backup state can move at any time; the crypto controller
@@ -677,6 +701,7 @@ export class MatrixChatClient implements ChatClient {
         this._notifications?.detachAll();
         this._notifications = null;
         this.roomList.detach();
+        this.urlPreviews.clear();
         // stop() already detached the poller before stopClient(); detachAll is
         // idempotent, so the second call here is a no-op on that path.
         this._presence?.detachAll();
@@ -745,6 +770,49 @@ export class MatrixChatClient implements ChatClient {
         return packs.packs(roomId);
     }
 
+    public roomImagePacks(roomId: string): Subscribable<RoomImagePack[]> {
+        const packs = this._imagePacks;
+        if (!packs) throw new Error("Cannot read emoji packs before start()");
+        return packs.roomPacks(roomId);
+    }
+
+    public globalImagePacks(): Subscribable<GlobalImagePackView[]> {
+        const packs = this._imagePacks;
+        if (!packs) throw new Error("Cannot read emoji packs before start()");
+        return packs.globalPacks();
+    }
+
+    public async saveImagePack(roomId: string, stateKey: string, pack: ImagePackDraft | null): Promise<void> {
+        const client = this.matrix;
+        if (!client) throw new Error("Cannot save an emoji pack before start()");
+        const previous = currentPackContent(client, roomId, stateKey);
+        await saveImagePack(client as unknown as PackWriter, roomId, stateKey, pack, previous);
+    }
+
+    public async uploadImagePackImage(file: Blob): Promise<string> {
+        const client = this.matrix;
+        if (!client) throw new Error("Cannot upload before start()");
+        return uploadImagePackImage(client, file);
+    }
+
+    public async setImagePackEverywhere(roomId: string, stateKey: string, enabled: boolean): Promise<void> {
+        const client = this.matrix;
+        if (!client) throw new Error("Cannot change emoji packs before start()");
+        await setImagePackEverywhere(client as unknown as PackWriter, roomId, stateKey, enabled);
+    }
+
+    public personalImagePack(): Subscribable<ImagePackDraft | null> {
+        const packs = this._imagePacks;
+        if (!packs) throw new Error("Cannot read emoji packs before start()");
+        return packs.personalPack();
+    }
+
+    public async savePersonalImagePack(pack: ImagePackDraft | null): Promise<void> {
+        const client = this.matrix;
+        if (!client) throw new Error("Cannot save an emoji pack before start()");
+        await savePersonalImagePack(client as unknown as PackWriter, pack);
+    }
+
     public async send(
         roomId: string,
         body: string,
@@ -802,10 +870,25 @@ export class MatrixChatClient implements ChatClient {
         return this.uploadLimitRead.limit;
     }
 
-    public async toggleReaction(roomId: string, targetEventId: string, emoji: string): Promise<void> {
+    public async toggleReaction(roomId: string, targetEventId: string, emoji: string, shortcode?: string): Promise<void> {
         const client = this.matrix;
         if (!client) throw new Error("Cannot react before start()");
-        await toggleReaction(client, roomId, targetEventId, emoji);
+        await toggleReaction(client, roomId, targetEventId, emoji, shortcode);
+    }
+
+    public stickerPacks(roomId: string): Subscribable<ImagePackView[]> {
+        const packs = this._imagePacks;
+        if (!packs) throw new Error("Cannot read sticker packs before start()");
+        return packs.stickerPacks(roomId);
+    }
+
+    public async sendSticker(roomId: string, sticker: ImageEmoteView): Promise<void> {
+        const client = this.matrix;
+        if (!client) throw new Error("Cannot send before start()");
+        // Send the size and type the image's pack declared, so other clients can
+        // reserve the sticker's box before the bytes arrive.
+        const info = declaredImageInfo(client, roomId, sticker.url);
+        await client.sendEvent(roomId, STICKER_EVENT_TYPE as never, stickerContent(sticker, info) as never);
     }
 
     public async edit(
@@ -986,6 +1069,22 @@ export class MatrixChatClient implements ChatClient {
         return this.ownPresenceCtl.set(presence, statusMessage);
     }
 
+    public announceExit(): Promise<void> {
+        return this.ownPresenceCtl.announceExit();
+    }
+
+    public setDoNotDisturb(enabled: boolean): void {
+        this.ownPresenceCtl.setDoNotDisturb(enabled);
+    }
+
+    public setDoNotDisturbSync(enabled: boolean): void {
+        this.ownPresenceCtl.setDoNotDisturbSync(enabled);
+    }
+
+    public setIdle(idle: boolean): Promise<void> {
+        return this.ownPresenceCtl.setIdle(idle);
+    }
+
     public setOwnActivity(document: unknown | null): Promise<void> {
         return this.ownActivityCtl.set(document);
     }
@@ -1043,6 +1142,10 @@ export class MatrixChatClient implements ChatClient {
     public async resolveEncryptedMedia(file: EncryptedAttachment): Promise<string> {
         const media = await this.waitForMedia();
         return media.resolveEncrypted(file);
+    }
+
+    public urlPreview(request: UrlPreviewRequest): Promise<UrlPreview | null> {
+        return this.urlPreviews.preview(request);
     }
 
     public async requestNotificationPermission(): Promise<NotificationPermission> {

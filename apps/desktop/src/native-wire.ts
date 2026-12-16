@@ -45,7 +45,7 @@ export interface NativeActivityButton {
  */
 export interface NativeActivity {
     /** What the app is doing — the rich-presence vocabulary. */
-    type: "playing" | "listening" | "watching" | "custom";
+    type: "playing" | "listening" | "watching" | "competing" | "streaming" | "custom";
     /** The headline, e.g. "Visual Studio Code", "VLC", "Spotify". */
     name: string;
     /** A second line of context, e.g. a file or track name. */
@@ -62,10 +62,12 @@ export interface NativeActivity {
     buttons?: NativeActivityButton[];
     /** A short emoji to show by the headline. */
     emoji?: string;
+    /** Group size ("2 of 4"), when the producer has a party. */
+    party?: { size: number; max: number };
 }
 
 /** The rich-presence types a native app may push. */
-export const NATIVE_ACTIVITY_TYPES = ["playing", "listening", "watching", "custom"] as const;
+export const NATIVE_ACTIVITY_TYPES = ["playing", "listening", "watching", "competing", "streaming", "custom"] as const;
 
 /** Field caps, kept in sync with the first-party activity document. */
 const NAME_MAX = 128;
@@ -179,7 +181,19 @@ export function validateNativeActivity(raw: unknown): NativeActivity | null {
     if (media) activity.media = media;
     const buttons = validateButtons(any.buttons);
     if (buttons) activity.buttons = buttons;
+    const party = validParty(any.party);
+    if (party) activity.party = party;
     return activity;
+}
+
+/** A party is `{ size, max }` with 1 <= size <= max <= 1000; anything else is dropped. */
+function validParty(value: unknown): { size: number; max: number } | undefined {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+    const { size, max } = value as { size?: unknown; max?: unknown };
+    if (!Number.isInteger(size) || !Number.isInteger(max)) return undefined;
+    const s = size as number;
+    const m = max as number;
+    return s >= 1 && m >= s && m <= 1000 ? { size: s, max: m } : undefined;
 }
 
 /** Epoch milliseconds only; a negative or non-finite timestamp is not useful. */

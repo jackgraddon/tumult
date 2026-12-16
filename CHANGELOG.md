@@ -2,6 +2,71 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.4.14](https://github.com/jackgraddon/tumult/compare/v0.4.13...v0.4.14) (2026-12-04)
+
+
+### Features
+
+* **timeline:** link previews from the homeserver, behind a setting ([02512fe](https://github.com/jackgraddon/tumult/commit/02512fe0f88c6c3b5b50aa6ce348be57fdcfde22))
+* **ui:** open timeline images in a viewer, with image items in the message menu ([9bd0bd6](https://github.com/jackgraddon/tumult/commit/9bd0bd69dae8ac5682ef707ea426b5c3b29442c3))
+* **ui:** size verified badge to the presence dot; one-row quick reactions, configurable ([b214e9d](https://github.com/jackgraddon/tumult/commit/b214e9dd75e7f9fc3101aa7eceb2c01e190d4c18))
+
+
+### Bug Fixes
+
+* **emoji:** let Apple Color Emoji win on Safari; drop the SVG emoji build ([72a5ea0](https://github.com/jackgraddon/tumult/commit/72a5ea071e94de74ae887819f2247ac0c9297300))
+* **ui:** align the composer with the user bar via a shared bottom-bar height token ([c33e33c](https://github.com/jackgraddon/tumult/commit/c33e33c0bebdca0621c4e10eae996fb1da73532a))
+
+### [0.4.13](https://github.com/jackgraddon/tumult/compare/v0.4.12...v0.4.13) (2026-12-04)
+
+
+### Features
+
+* **presence:** prune polled presence for users who left, note while presence is unknown ([fd6fdea](https://github.com/jackgraddon/tumult/commit/fd6fdea7387ad18512dbf96c455fcf510636fe19))
+* **presence:** sync Do Not Disturb across devices and advertise it to other users ([26f6667](https://github.com/jackgraddon/tumult/commit/26f66673e0b5923f8244794f949d0d46e00d67ca))
+* **ui:** emoji picker in the status dialog ([f30b365](https://github.com/jackgraddon/tumult/commit/f30b36589ff888540221f4dc435842e45c932ddd))
+* **voice:** say when a participant's media cannot be decrypted ([f48524c](https://github.com/jackgraddon/tumult/commit/f48524c83cac1dceb869afdb0c984f0d4fb8f220))
+
+
+### Bug Fixes
+
+* **desktop:** type the window bridge in the quit smoke case ([cb5dadc](https://github.com/jackgraddon/tumult/commit/cb5dadc371c400760d9f8595a62e05d599143f70))
+* **emoji:** send stickers with their pack's image info, keep it on save ([51a5470](https://github.com/jackgraddon/tumult/commit/51a54701463db3b3b5bb111a565b65aa20a97c4a))
+* **voice:** tie voice isolation to noise suppression ([9af627a](https://github.com/jackgraddon/tumult/commit/9af627a388617d38d8434bbd98428b600e56ddb3))
+
+### [0.4.12](https://github.com/jackgraddon/tumult/compare/v0.4.11...v0.4.12) (2026-12-04)
+
+
+### Features
+
+* **presence:** auto-idle after 10 minutes of inactivity ([fd4fed4](https://github.com/jackgraddon/tumult/commit/fd4fed4233236769c20a3a0ed8cccdaf3992dd6f))
+* **presence:** offline on desktop quit, Invisible label, Do Not Disturb ([8c91526](https://github.com/jackgraddon/tumult/commit/8c91526cabf9921a61ac1353c257055a4cdcfa8d))
+* **status:** clear-after for the status message ([2fb1962](https://github.com/jackgraddon/tumult/commit/2fb1962daca7101201b00ad95c53224c066fe42b))
+
+
+### Bug Fixes
+
+* **activity:** hide a finished timed activity left by an older client ([b363f61](https://github.com/jackgraddon/tumult/commit/b363f6182cafc66593d73fe42ff8884317a67e94))
+* **emoji:** bind the pack draft as a model; regenerate plugin types ([26aa9fd](https://github.com/jackgraddon/tumult/commit/26aa9fd7300898a5fb735bebee464d36335bcf0e))
+* **ui:** give a never-seen deep-linked room a grace before resetting the selection ([77c7548](https://github.com/jackgraddon/tumult/commit/77c7548893e95ab092bfee13968d113abd7d687c))
+
+### [0.4.11](https://github.com/jackgraddon/tumult/compare/v0.4.10...v0.4.11) (2026-12-04)
+
+
+### Features
+
+* **activity:** competing and streaming types, party size ([ca95b96](https://github.com/jackgraddon/tumult/commit/ca95b96e37eaa64f4619657d5a856cd19c09a9ef))
+* **emoji:** custom emoji packs, personal packs, emote reactions and stickers ([bd30a79](https://github.com/jackgraddon/tumult/commit/bd30a79f5434340c3b380c616c899fe73f678e49))
+* **emoji:** working picker, autocomplete and custom emotes ([8efc50c](https://github.com/jackgraddon/tumult/commit/8efc50c953a531c0f91fcde43af240ff14e7000d))
+* **fonts:** self-host Noto Color Emoji as COLRv1 + OpenType-SVG slices ([c77a946](https://github.com/jackgraddon/tumult/commit/c77a946bedb4e6795e472dd7d9ca5028337bd51a))
+* **ui:** beginning emoji picker, shortcuts, and renderers ([2a30dc2](https://github.com/jackgraddon/tumult/commit/2a30dc2f145e07ea68221cdf3c721786fd94a26c))
+
+
+### Bug Fixes
+
+* **activity:** native activity is ephemeral, cleared on quit and expires ([18ee536](https://github.com/jackgraddon/tumult/commit/18ee536025c26670387fcbdd43eca09554e3ec87))
+* **presence:** stop clobbering other devices, bound and age the poller ([291f1c4](https://github.com/jackgraddon/tumult/commit/291f1c4a828c85b9481bd2f48242be50d5906687))
+
 ### [0.4.10](https://github.com/jackgraddon/tumult/compare/v0.4.9...v0.4.10) (2026-11-25)
 
 

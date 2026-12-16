@@ -11,6 +11,7 @@ import { SelectionKey, type RoomSelection, type SelectionContext } from "../sele
 import { RailAnimationsKey } from "../rail/railAnimation.ts";
 import { ActionsKey, type ActionsContext, type LeaveTarget, type MemberModeration } from "../actions.ts";
 import { MediaKey, EncryptedMediaKey, MediaDownloadKey } from "../media.ts";
+import { LinkPreviewController, LinkPreviewsKey } from "../timeline/linkPreview.ts";
 import { RegistryKey, TimelineRegistry } from "../timeline/registry.ts";
 import { ComposerActionsKey, ComposerActionsRegistry } from "../timeline/composer-actions.ts";
 import { CommandsKey, CommandsRegistry } from "../timeline/commands.ts";
@@ -38,6 +39,7 @@ import { WorkspacePanesKey, WorkspacePanesRegistry } from "../panes/registry.ts"
 import { useSubscribable } from "../subscribable.ts";
 import TextMessage from "../timeline/renderers/TextMessage.vue";
 import MediaMessage from "../timeline/renderers/MediaMessage.vue";
+import StickerMessage from "../timeline/renderers/StickerMessage.vue";
 import ConnectionBanner from "./ConnectionBanner.vue";
 import GuildRail from "../rail/GuildRail.vue";
 import UserBar from "../rail/UserBar.vue";
@@ -71,16 +73,21 @@ import ExploreRoomsDialog from "../rooms/ExploreRoomsDialog.vue";
 import InviteDialog from "../rooms/InviteDialog.vue";
 import LeaveConfirmDialog from "../rooms/LeaveConfirmDialog.vue";
 import RoomSettingsDialog from "../rooms/RoomSettingsDialog.vue";
+import EmojiPacksDialog from "../emoji/EmojiPacksDialog.vue";
+import EmojiTab from "../settings/EmojiTab.vue";
 import ModerationConfirmDialog from "../members/ModerationConfirmDialog.vue";
 import PowerLevelDialog from "../members/PowerLevelDialog.vue";
 import SettingsDialog from "../settings/SettingsDialog.vue";
 import PluginsTab from "../settings/PluginsTab.vue";
 import AppearanceTab from "../settings/AppearanceTab.vue";
 import VoiceTab from "../settings/VoiceTab.vue";
+import NotificationsTab from "../settings/NotificationsTab.vue";
 import ThemesTab from "../settings/ThemesTab.vue";
 import AccountPage from "../settings/AccountPage.vue";
 import SecurityPage from "../settings/SecurityPage.vue";
 import { tryUseTheme } from "../theme/controls.ts";
+import ImageViewer from "../media/ImageViewer.vue";
+import { ImageViewerKey, createImageViewerController } from "../media/imageViewer.ts";
 import { useRoomPower } from "../members/power.ts";
 import { forgetRoom, recallRoom, rememberRoom, type LastRooms } from "./lastRoom.ts";
 
@@ -423,6 +430,7 @@ plugins.addRenderer("m.room.message", {
     match: (m) => typeof m.content["msgtype"] === "string" && mediaTypes.has(m.content["msgtype"]),
 });
 plugins.addRenderer("m.room.message", { component: TextMessage, priority: 0 });
+plugins.addRenderer("m.sticker", { component: StickerMessage, priority: 0 });
 
 // The first-party activity renderer outranks any plugin's renderer for the
 // same profile field, so a leftover Rich Presence plugin cannot restyle or
@@ -489,6 +497,14 @@ if (tryUseTheme()) {
     });
 }
 
+plugins.addSettingsTab({
+    id: "cc.jackg.tumult.emoji",
+    title: "Emoji",
+    component: EmojiTab,
+    section: "app",
+    priority: 6,
+});
+
 // The updater is desktop-only and bridge-gated: dev/unpackaged builds still
 // see the page (with an honest "installed builds" note), but a web tab gets no
 // fake controls.
@@ -502,6 +518,16 @@ if (desktopUpdater) {
     });
 }
 
+// Notifications tab (Remote change)
+plugins.addSettingsTab({
+    id: "cc.jackg.tumult.notifications",
+    title: "Notifications",
+    component: NotificationsTab,
+    section: "app",
+    priority: 4,
+});
+
+// Desktop system settings (Local addition)
 // Desktop system settings (tray, start on login). Only when the bridge exists.
 if (desktopSettings) {
     plugins.addSettingsTab({
@@ -527,6 +553,10 @@ if (props.client.supportsVoice()) {
 provide(MediaKey, media.resolve);
 provide(EncryptedMediaKey, media.resolveEncrypted);
 provide(MediaDownloadKey, media.resolveDownload);
+// One image viewer per shell: rows open it, the overlay below renders it.
+const imageViewer = createImageViewerController(media.resolveDownload, media.resolveEncrypted);
+provide(ImageViewerKey, imageViewer);
+provide(LinkPreviewsKey, new LinkPreviewController((request) => props.client.urlPreview(request)));
 
 defineExpose({ registry, plugins, hrefFor });
 
@@ -755,6 +785,17 @@ function closeSettings(): void {
     settingsRoomId.value = null;
 }
 
+/** Room whose emoji packs are being managed (opened from its settings). */
+const emojiPacksRoomId = ref<string | null>(null);
+const emojiPacksRoom = computed(() =>
+    emojiPacksRoomId.value ? roomsById.value.get(emojiPacksRoomId.value) : undefined,
+);
+function openEmojiPacks(): void {
+    const room = settingsRoom.value;
+    closeSettings();
+    if (room) emojiPacksRoomId.value = room.id;
+}
+
 function openCreateChannel(): void {
     // The header shows exactly `activeGuild` (with its own fallback), so
     // create targets what the user is looking at, not the raw guildId.
@@ -883,23 +924,63 @@ function onRoomLeft(leftId: string): void {
 
 // A selection must never point at a room we no longer see. Fires only while
 // synced: mid-reconnect `rooms` is incomplete and would wipe deep links.
-watch([rooms, connection], () => {
+//
+// A room that was on screen and vanished (left, kicked, forgotten elsewhere) is
+// dropped at once. A room that has NEVER been in the list is a cold deep link
+// whose room the published feed has not delivered yet ("syncing" can precede
+// it), so it gets a grace period before it counts as unknown — otherwise
+// reloading on a room URL lands on the empty pane.
+const DEEP_LINK_GRACE_MS = 10_000;
+const seenSelectedRooms = new Set<string>();
+let graceTimer: ReturnType<typeof setTimeout> | null = null;
+let graceRoomId: string | null = null;
+
+function cancelGrace(): void {
+    if (graceTimer !== null) clearTimeout(graceTimer);
+    graceTimer = null;
+    graceRoomId = null;
+}
+
+function reconcileSelection(): void {
     if (connection.value !== "syncing") return;
     const sel = props.selection;
     if (sel.view === "guild" && sel.guildId !== undefined && !roomsById.value.has(sel.guildId)) {
         emit("select", { view: "dms" });
         return;
     }
-    if (sel.roomId !== undefined && !roomsById.value.has(sel.roomId)) {
-        forgetRoom(lastRooms, sel.roomId);
-        emit(
-            "select",
-            sel.view === "guild" && sel.guildId !== undefined
-                ? { view: "guild", guildId: sel.guildId }
-                : { view: "dms" },
-        );
+    const id = sel.roomId;
+    if (id === undefined || id === "") {
+        cancelGrace();
+        return;
     }
-});
+    if (roomsById.value.has(id)) {
+        seenSelectedRooms.add(id);
+        cancelGrace();
+        return;
+    }
+    if (!seenSelectedRooms.has(id) && DEEP_LINK_GRACE_MS > 0) {
+        if (graceRoomId === id) return;
+        cancelGrace();
+        graceRoomId = id;
+        graceTimer = setTimeout(() => {
+            graceTimer = null;
+            graceRoomId = null;
+            seenSelectedRooms.add(id);
+            reconcileSelection();
+        }, DEEP_LINK_GRACE_MS);
+        return;
+    }
+    cancelGrace();
+    forgetRoom(lastRooms, id);
+    emit(
+        "select",
+        sel.view === "guild" && sel.guildId !== undefined
+            ? { view: "guild", guildId: sel.guildId }
+            : { view: "dms" },
+    );
+}
+
+watch([rooms, connection, () => props.selection], reconcileSelection);
 
 // Tell the client which room is on screen: under sliding sync this keeps it
 // subscribed with a richer timeline window and prioritizes its members for
@@ -916,6 +997,7 @@ watch(
 );
 
 onBeforeUnmount(() => {
+    cancelGrace();
     // Plugins are per-shell: unmount takes every installed one down with it
     // (renderers unregistered, teardowns run) so a re-mount starts clean.
     plugins.uninstallAll();
@@ -1128,6 +1210,14 @@ const threadsEnabled = computed(() => connection.value === "syncing" && props.cl
             :open="settingsOpen && settingsRoom !== undefined"
             :room="settingsRoom"
             @close="closeSettings"
+            @manage-emoji="openEmojiPacks"
+        />
+        <EmojiPacksDialog
+            :client="client"
+            :open="emojiPacksRoomId !== null"
+            :room-id="emojiPacksRoomId ?? undefined"
+            :room-name="emojiPacksRoom?.name ?? ''"
+            @close="emojiPacksRoomId = null"
         />
         <SettingsDialog
             :client="client"
@@ -1199,6 +1289,7 @@ const threadsEnabled = computed(() => connection.value === "syncing" && props.cl
             :action="powerModeration"
             @close="roomAction = null"
         />
+        <ImageViewer />
         </div>
     </ConfigProvider>
 </template>

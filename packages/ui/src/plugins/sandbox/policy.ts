@@ -75,13 +75,34 @@ export const CLIENT_RULES: Readonly<Record<keyof ChatClient, BridgeRule>> = {
     updateRoomSettings: "deny",
     powerLevels: "deny",
     banned: "deny",
+    // Packs resolve through pinned rooms and parent spaces, so the snapshot
+    // names rooms beyond the one the plugin was invoked in.
+    imagePacks: "deny",
+    // Pack management: room state, account data and uploads.
+    roomImagePacks: "deny",
+    globalImagePacks: "deny",
+    saveImagePack: "deny",
+    uploadImagePackImage: "deny",
+    setImagePackEverywhere: "deny",
+    personalImagePack: "deny",
+    savePersonalImagePack: "deny",
+    // Stickers name packs beyond the invoked room (see imagePacks), and
+    // sending one is a message the plugin's lanes do not convey.
+    stickerPacks: "deny",
+    sendSticker: "deny",
     // Profile and presence.
     setProfile: "deny",
     setOwnPresence: "deny",
+    setIdle: "deny",
+    announceExit: "deny",
+    setDoNotDisturb: "deny",
+    setDoNotDisturbSync: "deny",
     setProfileField: "deny",
     profileFieldsSupported: "deny",
     profile: "deny",
     ownPresence: "deny",
+    doNotDisturb: "deny",
+    doNotDisturbSync: "deny",
     ownActivity: "deny",
     setOwnActivity: "deny",
     profileField: "deny",
@@ -118,6 +139,7 @@ export const CLIENT_RULES: Readonly<Record<keyof ChatClient, BridgeRule>> = {
     resolveMedia: "deny",
     resolveMediaDownload: "deny",
     resolveEncryptedMedia: "deny",
+    urlPreview: "deny",
     requestNotificationPermission: "deny",
     setNotificationPreferences: "deny",
     setRoomPinned: "deny",

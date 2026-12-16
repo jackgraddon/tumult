@@ -44,11 +44,18 @@ export class NotificationTracker {
     private roomDetachFns = new Map<string, () => void>();
 
     private readonly onSync: () => void;
-    private prefs: NotificationPreferences = readPrefs();
+<<<<<<< HEAD
+    /** Do Not Disturb: when true no notification is shown. */
+    private readonly suppressed: () => boolean;
+=======
+    /** Do Not Disturb: when true no notification is shown. */
+    private readonly suppressed: () => boolean;
+>>>>>>> 759859b3fa460d758b17e90f08b1a1a20c26e8bf
 
     // No parameter properties: Node's type-stripping only supports erasable syntax.
-    public constructor(matrix: MatrixClient) {
+    public constructor(matrix: MatrixClient, suppressed: () => boolean = () => false) {
         this.matrix = matrix;
+        this.suppressed = suppressed;
         this.state = new Observable<NotificationState>({
             permission: this.getPermission(),
             supported: this.isSupported(),
@@ -144,9 +151,13 @@ export class NotificationTracker {
         const id = event.getId();
         if (!id || this.seen.has(id)) return;
         this.seen.add(id);
+<<<<<<< HEAD
         if (!this.prefs.enabled) return;
         if (this.prefs.suppressWhenFocused && this.windowFocused) return;
         if (this.prefs.suppressActiveRoom && this.prefs.activeRoomId && this.prefs.activeRoomId === room.roomId) return;
+=======
+        if (this.windowFocused || this.suppressed()) return;
+>>>>>>> 759859b3fa460d758b17e90f08b1a1a20c26e8bf
         if (this.state.get().permission !== "granted") return;
         if (event.getSender() === this.matrix.getUserId()) return;
         if (event.isRedacted()) return;

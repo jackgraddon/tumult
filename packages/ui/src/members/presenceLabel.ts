@@ -23,7 +23,10 @@ export function ago(ts: number): string {
  * has told us this session (see `MembersTracker`), so guessing `offline` here
  * would turn "we have not heard yet" into a claim about the person.
  */
-export function presenceLabel(member: MemberView): string {
+export function presenceLabel(member: MemberView, doNotDisturb = false): string {
+    // Do Not Disturb is a mode on top of being around; it says nothing about
+    // someone the server shows as offline or has not told us about.
+    if (doNotDisturb && (member.presence === "online" || member.presence === "unavailable")) return "Do not disturb";
     if (member.presence === "online") return "Online";
     if (member.presence === "unavailable") return "Away";
     if (member.presence === "offline") {
