@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import Icon from "../icons/Icon.vue";
-import { computed, ref, shallowRef, watch } from "vue";
+import { computed, onScopeDispose, ref, shallowRef, watch } from "vue";
 import type { ChatClient, RoomSummary } from "@tumult/core";
 
 import { useSubscribable } from "../subscribable.ts";
@@ -57,6 +57,21 @@ watch(
         focusRequest.value = null;
     },
 );
+
+// External jump (e.g. desktop notification click): focus event in this room.
+async function onJumpEvent(event: Event): Promise<void> {
+    const detail = (event as CustomEvent<{ roomId?: string; eventId?: string }>).detail;
+    if (!detail?.roomId || !detail.eventId) return;
+    if (detail.roomId !== props.room?.id) return;
+    try {
+        await props.client.jumpTo(detail.roomId, detail.eventId);
+    } catch {
+        // Best-effort: still try to focus if it's already in the window.
+    }
+    focusRequest.value = { id: detail.eventId, nonce: ++focusNonce };
+}
+window.addEventListener("tumult:jump-to-event", onJumpEvent as EventListener);
+onScopeDispose(() => window.removeEventListener("tumult:jump-to-event", onJumpEvent as EventListener));
 </script>
 
 <template>
@@ -94,7 +109,7 @@ watch(
             :fully-read-event-id="room.fullyReadEventId"
             :focus-request="initialFocus ?? focusRequest"
             :loading="loading"
-            @open-thread="(id) => emit('open-thread', id)"
+            @open-thread="(id: string) => emit('open-thread', id)"
         />
         <div v-else class="tumult-timeline-empty">
             <p>Pick a channel or conversation to start reading.</p>

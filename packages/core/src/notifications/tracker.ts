@@ -1,7 +1,27 @@
 import { ClientEvent, RoomEvent, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
 
-import type { NotificationPermission, NotificationState } from "../contract.ts";
+import type { NotificationPermission, NotificationPreferences, NotificationState } from "../contract.ts";
 import { Observable } from "../observable.ts";
+
+const PREFS_KEY = "tumult.notificationPrefs";
+
+function readPrefs(): NotificationPreferences {
+    try {
+        const raw = globalThis.localStorage?.getItem(PREFS_KEY);
+        if (!raw) return { enabled: true, mentionsOnly: false, showPreview: true, suppressWhenFocused: true, suppressActiveRoom: true, activeRoomId: null };
+        const value = JSON.parse(raw) as Partial<NotificationPreferences>;
+        return {
+            enabled: typeof value.enabled === "boolean" ? value.enabled : true,
+            mentionsOnly: typeof value.mentionsOnly === "boolean" ? value.mentionsOnly : false,
+            showPreview: typeof value.showPreview === "boolean" ? value.showPreview : true,
+            suppressWhenFocused: typeof value.suppressWhenFocused === "boolean" ? value.suppressWhenFocused : true,
+            suppressActiveRoom: typeof value.suppressActiveRoom === "boolean" ? value.suppressActiveRoom : true,
+            activeRoomId: typeof value.activeRoomId === "string" ? value.activeRoomId : null,
+        };
+    } catch {
+        return { enabled: true, mentionsOnly: false, showPreview: true, suppressWhenFocused: true, suppressActiveRoom: true, activeRoomId: null };
+    }
+}
 
 /**
  * Fires browser notifications for new messages when the window is blurred.
@@ -24,6 +44,7 @@ export class NotificationTracker {
     private roomDetachFns = new Map<string, () => void>();
 
     private readonly onSync: () => void;
+    private prefs: NotificationPreferences = readPrefs();
 
     // No parameter properties: Node's type-stripping only supports erasable syntax.
     public constructor(matrix: MatrixClient) {
@@ -52,6 +73,15 @@ export class NotificationTracker {
 
     public subscribe(listener: (value: NotificationState) => void): { unsubscribe: () => void } {
         return this.state.subscribe(listener);
+    }
+
+    public setPreferences(prefs: NotificationPreferences): void {
+        this.prefs = prefs;
+        try {
+            globalThis.localStorage?.setItem(PREFS_KEY, JSON.stringify(prefs));
+        } catch {
+            // ignore
+        }
     }
 
     public async requestPermission(): Promise<NotificationPermission> {
@@ -114,7 +144,9 @@ export class NotificationTracker {
         const id = event.getId();
         if (!id || this.seen.has(id)) return;
         this.seen.add(id);
-        if (this.windowFocused) return;
+        if (!this.prefs.enabled) return;
+        if (this.prefs.suppressWhenFocused && this.windowFocused) return;
+        if (this.prefs.suppressActiveRoom && this.prefs.activeRoomId && this.prefs.activeRoomId === room.roomId) return;
         if (this.state.get().permission !== "granted") return;
         if (event.getSender() === this.matrix.getUserId()) return;
         if (event.isRedacted()) return;
@@ -122,14 +154,47 @@ export class NotificationTracker {
     }
 
     private notify(room: Room, event: MatrixEvent): void {
+        const type = event.getType();
+        if (type && type !== "m.room.message" && type !== "m.room.encrypted" && type !== "m.sticker") return;
+
+        const actions = this.matrix.getPushActionsForEvent?.(event);
+        const highlight = Boolean((actions as { notify?: boolean; tweaks?: { highlight?: boolean } } | null)?.tweaks?.highlight);
+        const notified = Boolean((actions as { notify?: boolean } | null)?.notify);
+        if (this.prefs.mentionsOnly && !highlight) return;
+        // If push actions say "don't notify" and it's not a highlight, respect it.
+        if (actions && !notified && !highlight) return;
+
         const content = event.getContent();
-        const body = typeof content["body"] === "string" ? content["body"] : "";
-        const sender = event.getSender() ?? "Unknown";
+        const rawBody = typeof content["body"] === "string" ? content["body"] : "";
+        const body = rawBody || (type === "m.room.encrypted" ? "New encrypted message" : "New message");
+        const senderId = event.getSender() ?? "";
+        const senderName = (senderId && room.getMember(senderId)?.name) || senderId || "Someone";
+        const roomName = room.name || senderName;
+        const title = roomName;
+        const messageText = this.prefs.showPreview ? body : "New message";
+        const text = senderName !== roomName ? `${senderName}: ${messageText}` : messageText;
+
         try {
-            new Notification(sender, {
-                body,
+            const notification = new Notification(title, {
+                body: text,
                 tag: room.roomId,
             });
+            notification.onclick = () => {
+                try {
+                    globalThis.focus();
+                } catch {
+                    // ignore
+                }
+                try {
+                    globalThis.dispatchEvent(
+                        new CustomEvent("tumult:notification-click", {
+                            detail: { roomId: room.roomId, eventId: event.getId() ?? undefined },
+                        }),
+                    );
+                } catch {
+                    // ignore
+                }
+            };
         } catch {
             // Notification construction can throw in some environments
             // (e.g. missing permission, unsupported platform). Silently skip.

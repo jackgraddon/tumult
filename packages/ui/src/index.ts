@@ -29,6 +29,8 @@ export type {
     NativeActivityFeedController,
 } from "./plugins/native-activity.ts";
 export { DesktopUpdaterKey } from "./updater/bridge.ts";
+export { DesktopSettingsKey } from "./desktop/bridge.ts";
+export type { DesktopSettings, DesktopSettingsBridge } from "./desktop/bridge.ts";
 export type { DesktopUpdaterBridge, UpdatePhase, UpdateSnapshot } from "./updater/bridge.ts";
 export { sandboxPlugin } from "./plugins/sandbox/host.ts";
 export type { SandboxEntry, SandboxHost, SandboxTransport } from "./plugins/sandbox/host.ts";

@@ -59,6 +59,7 @@ export const CLIENT_METHODS = [
     "resolveMediaDownload",
     "resolveEncryptedMedia",
     "requestNotificationPermission",
+    "setNotificationPreferences",
     "sendReply",
     "markThreadRead",
     "markRead",

@@ -18,12 +18,14 @@
 
 import { contextBridge, ipcRenderer } from "electron";
 
-import { NATIVE_ACTIVITY_IPC, UPDATER_IPC } from "../../web/src/desktop.ts";
+import { DESKTOP_SETTINGS_IPC, NATIVE_ACTIVITY_IPC, UPDATER_IPC } from "../../web/src/desktop.ts";
 
 // The bridge value types, the same shapes the shell reads. `import type` only —
 // esbuild erases them, so the renderer-side preload never pulls Vue or the RPC
 // server's `node:net` module in.
 import type { UpdateSnapshot } from "../../../packages/ui/src/updater/bridge.ts";
+import type { DesktopSettings } from "../../web/src/desktop.ts";
+interface DesktopBadge { readonly unreadCount: number; readonly highlightCount: number; }
 import type { NativeActivity } from "./native-activity.ts";
 
 /**
@@ -109,3 +111,39 @@ const updaterBridge: TumultUpdaterBridge = {
 };
 
 contextBridge.exposeInMainWorld("tumultUpdater", updaterBridge);
+
+/** Mirror `DesktopSettingsBridge`: a snapshot, a change event and a single setter. */
+interface TumultDesktopBridge {
+    snapshot: () => DesktopSettings;
+    onUpdate: (callback: (settings: DesktopSettings) => void) => () => void;
+    set: (patch: Partial<DesktopSettings>) => Promise<DesktopSettings>;
+    show: () => void;
+    setBadge: (badge: DesktopBadge) => void;
+}
+
+let desktopSettings: DesktopSettings = ipcRenderer.sendSync(DESKTOP_SETTINGS_IPC.snapshot) as DesktopSettings;
+const desktopSettingsSubscribers = new Set<(settings: DesktopSettings) => void>();
+
+ipcRenderer.on(DESKTOP_SETTINGS_IPC.update, (_event, next: DesktopSettings) => {
+    desktopSettings = next;
+    for (const callback of desktopSettingsSubscribers) callback(next);
+});
+
+const desktopBridge: TumultDesktopBridge = {
+    snapshot: () => desktopSettings,
+    onUpdate(callback) {
+        desktopSettingsSubscribers.add(callback);
+        callback(desktopSettings);
+        let done = false;
+        return () => {
+            if (done) return;
+            done = true;
+            desktopSettingsSubscribers.delete(callback);
+        };
+    },
+    set: (patch) => ipcRenderer.invoke(DESKTOP_SETTINGS_IPC.set, patch) as Promise<DesktopSettings>,
+    show: () => ipcRenderer.send(DESKTOP_SETTINGS_IPC.show),
+    setBadge: (badge: DesktopBadge) => ipcRenderer.send(DESKTOP_SETTINGS_IPC.badge, badge),
+};
+
+contextBridge.exposeInMainWorld("tumultDesktop", desktopBridge);

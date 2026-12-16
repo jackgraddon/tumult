@@ -57,7 +57,7 @@ describe("repairAppImageLaunchers", () => {
             writeFileSync(other, "Exec=/usr/bin/other\n", "utf8");
             writeFileSync(nested, OLD, "utf8");
             const changed = await repairAppImageLaunchers(OLD, NEW, { XDG_DATA_HOME: root });
-            assert.deepEqual(changed, ["tumult.desktop"]);
+            assert.deepEqual(changed, ["applications/tumult.desktop"]);
             assert.equal(readFileSync(relevant, "utf8"), `Exec=${quoteExecPath(NEW)} %U\nTryExec=${quoteExecPath(NEW)}\n`);
             assert.equal(readFileSync(other, "utf8"), "Exec=/usr/bin/other\n");
             assert.equal(readFileSync(nested, "utf8"), OLD);

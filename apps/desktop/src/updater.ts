@@ -96,6 +96,8 @@ export function createUpdater(env: UpdaterEnvironment, updater: AppUpdater = aut
                     if (files.length > 0) console.info(`[tumult] updated desktop launchers: ${files.join(", ")}`);
                 })
                 .catch((error: unknown) => console.warn("[tumult] could not update desktop launchers", error));
+            // Autostart entries are repaired by repairAppImageLaunchers() above
+            // (it scans both applications/ and autostart/). Do not force-enable.
         });
     }
 

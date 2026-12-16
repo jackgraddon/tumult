@@ -49,6 +49,9 @@ module.exports = {
         enableEmbeddedAsarIntegrityValidation: true,
         onlyLoadAppFromAsar: true,
     },
+    protocols: [
+        { name: "Tumult", schemes: ["tumult", "matrix"] },
+    ],
     linux: {
         target: ["AppImage", "deb", "rpm"],
         executableName: "tumult",
@@ -69,6 +72,7 @@ module.exports = {
                 Name: "Tumult",
                 GenericName: "Matrix Client",
                 Keywords: "matrix;chat;messaging;",
+                MimeType: "x-scheme-handler/tumult;x-scheme-handler/matrix;",
             },
         },
     },

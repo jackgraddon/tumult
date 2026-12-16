@@ -11,7 +11,7 @@ import {
 } from "@tumult/ui";
 import type { ChatClient } from "@tumult/core";
 
-import { decodeGuildId, decodeRoomId } from "../routing.ts";
+import { decodeGuildId, decodeRoomId, encodeGuildId, encodeRoomId } from "../routing.ts";
 import { pluginInstallController } from "../plugins/controller.ts";
 import { themeController } from "../theme/controller.ts";
 
@@ -95,6 +95,64 @@ onMounted(async () => {
             console.error("[tumult] plugin restore failed:", failure.error);
         }
     }
+
+    // Notification deep link: focus the app and navigate to the room.
+    window.addEventListener("tumult:notification-click", (event: Event) => {
+        const detail = (event as CustomEvent<{ roomId?: string; eventId?: string }>).detail;
+        const roomId = detail?.roomId;
+        if (!roomId) return;
+        window.tumultDesktop?.show();
+        // Prefer a guild route when we know the room's parent space.
+        const room = chat.value?.rooms.get().find((r) => r.id === roomId);
+        const guildId = room?.parentSpaceIds[0];
+        const eventId = detail?.eventId;
+        const push = () => {
+            if (eventId) {
+                // Give the timeline a chance to mount/switch, then ask it to focus/jump.
+                setTimeout(() => {
+                    window.dispatchEvent(new CustomEvent("tumult:jump-to-event", { detail: { roomId, eventId } }));
+                }, 150);
+            }
+        };
+        if (guildId) {
+            void router.push({ name: "guild", params: { guildId: encodeGuildId(guildId), roomId: encodeRoomId(roomId) } }).then(push);
+        } else {
+            void router.push({ name: "dms", params: { roomId: encodeRoomId(roomId) } }).then(push);
+        }
+    });
+
+    // Desktop badge: report total unread/highlight counts.
+    const reportBadge = () => {
+        const rooms = chat.value?.rooms.get() ?? [];
+        let unreadCount = 0;
+        let highlightCount = 0;
+        for (const room of rooms) {
+            unreadCount += room.unreadCount ?? 0;
+            highlightCount += room.highlightCount ?? 0;
+        }
+        window.tumultDesktop?.setBadge?.({ unreadCount, highlightCount });
+    };
+    reportBadge();
+    chat.value?.rooms.subscribe(() => reportBadge());
+
+    // Apply desktop notification preferences to the core tracker.
+    const applyNotificationPrefs = () => {
+        const s = window.tumultDesktop?.snapshot?.();
+        const sel = selection.value;
+        const activeRoomId = sel.roomId ?? null;
+        chat.value?.setNotificationPreferences?.({
+            enabled: s?.notificationsEnabled ?? true,
+            mentionsOnly: s?.notifyMentionsOnly ?? false,
+            showPreview: s?.notifyShowPreview ?? true,
+            suppressWhenFocused: s?.notifySuppressWhenFocused ?? true,
+            suppressActiveRoom: s?.notifySuppressActiveRoom ?? true,
+            activeRoomId,
+        });
+    };
+    applyNotificationPrefs();
+    window.tumultDesktop?.onUpdate?.(() => applyNotificationPrefs());
+    // Update active room for notification suppression when selection changes.
+    router.afterEach(() => applyNotificationPrefs());
 });
 
 const selection = computed<RoomSelection>(() => {

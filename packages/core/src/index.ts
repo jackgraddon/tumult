@@ -22,6 +22,7 @@ export type {
     MessageView,
     MemberView,
     NotificationPermission,
+    NotificationPreferences,
     NotificationState,
     OwnActivityView,
     OwnPresenceState,

@@ -233,6 +233,7 @@ export function createSandboxRuntime(scope: SandboxScope): SandboxRuntime {
                 mediaUrl(await rpc("resolveEncryptedMedia", [file]), "application/octet-stream"),
 
             requestNotificationPermission: call("requestNotificationPermission"),
+            setNotificationPreferences: call("setNotificationPreferences"),
             threads: (roomId: string) =>
                 feed<ThreadSummary[]>(`threads:${roomId}`, "threads", [roomId], []),
             threadTimeline: (threadId: string) =>

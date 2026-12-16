@@ -23,7 +23,9 @@ import { ActivityController, ActivityControllerKey } from "../activity/controlle
 import { ACTIVITY_FIELD_KEY, parseActivity } from "../activity/document.ts";
 import ActivitySettings from "../activity/ActivitySettings.vue";
 import { DesktopUpdaterKey } from "../updater/bridge.ts";
+import { DesktopSettingsKey } from "../desktop/bridge.ts";
 import UpdaterTab from "../settings/UpdaterTab.vue";
+import DesktopSettingsTab from "../settings/DesktopSettingsTab.vue";
 import { PluginsKey, PluginRegistry } from "../plugins/registry.ts";
 import { createNativeActivityFeed, type NativeActivityFeedController } from "../plugins/native-activity.ts";
 import { injectStylesheet } from "../plugins/styles.ts";
@@ -371,6 +373,9 @@ const nativeFeed: NativeActivityFeedController = createNativeActivityFeed(window
 // absence is a null provide and no Updates tab — never a half-wired page.
 const desktopUpdater = window.tumultUpdater ?? null;
 provide(DesktopUpdaterKey, desktopUpdater);
+// Desktop-only system settings (tray, start on login). Absent on web.
+const desktopSettings = window.tumultDesktop ?? null;
+provide(DesktopSettingsKey, desktopSettings);
 // Activity is first-party: the shell owns the document, the renderer and the
 // precedence rule. The native feed is the high-priority source; a released
 // plugin may still contribute its own renderer, but ours wins the same field.
@@ -494,6 +499,17 @@ if (desktopUpdater) {
         component: UpdaterTab,
         section: "app",
         priority: 7,
+    });
+}
+
+// Desktop system settings (tray, start on login). Only when the bridge exists.
+if (desktopSettings) {
+    plugins.addSettingsTab({
+        id: "cc.jackg.tumult.desktop",
+        title: "Desktop",
+        component: DesktopSettingsTab,
+        section: "app",
+        priority: 6,
     });
 }
 

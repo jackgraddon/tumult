@@ -56,3 +56,32 @@ export const UPDATER_IPC = {
     download: "tumult-updater-download",
     install: "tumult-updater-install",
 } as const;
+
+/** Desktop settings the main process owns (tray, autostart). */
+export interface DesktopSettings {
+    /** Hide the window to the tray on close instead of quitting. Default off. */
+    readonly closeToTray: boolean;
+    /** Start Tumult when the user logs in. */
+    readonly startOnLogin: boolean;
+    /** Start hidden/minimized (only meaningful with start on login). */
+    readonly startMinimized: boolean;
+    /** Show desktop notifications for new messages. */
+    readonly notificationsEnabled: boolean;
+    /** Only notify for mentions/highlights (not every message). */
+    readonly notifyMentionsOnly: boolean;
+    /** Show message preview text in notifications. */
+    readonly notifyShowPreview: boolean;
+    /** Suppress notifications while the app window is focused. */
+    readonly notifySuppressWhenFocused: boolean;
+    /** Suppress notifications for the room currently being viewed. */
+    readonly notifySuppressActiveRoom: boolean;
+}
+
+/** IPC channels for the desktop-settings bridge (`window.tumultDesktop`). */
+export const DESKTOP_SETTINGS_IPC = {
+    snapshot: "tumult-desktop-settings-snapshot",
+    update: "tumult-desktop-settings-update",
+    set: "tumult-desktop-settings-set",
+    show: "tumult-desktop-show",
+    badge: "tumult-desktop-badge",
+} as const;

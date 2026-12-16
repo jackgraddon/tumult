@@ -8,6 +8,7 @@ import { NotificationTracker } from "../src/notifications/tracker.ts";
 function timelineEvent(over: Record<string, unknown> = {}): MatrixEvent {
     return {
         getId: () => "$evt:localhost",
+        getType: () => "m.room.message",
         getSender: () => "@alice:localhost",
         getContent: () => ({ body: "hello world" }),
         isRedacted: () => false,
@@ -21,10 +22,12 @@ interface RoomStub {
     listenerCount(): number;
 }
 
-function stubRoom(roomId = "!room:localhost"): RoomStub {
+function stubRoom(roomId = "!room:localhost", name = "General"): RoomStub {
     const listeners = new Set<(event: MatrixEvent) => void>();
     const room = {
         roomId,
+        name,
+        getMember: (id: string) => (id === "@alice:localhost" ? { name: "Alice" } : null),
         on(_name: string, fn: (event: MatrixEvent) => void) {
             listeners.add(fn);
         },
@@ -180,13 +183,13 @@ describe("NotificationTracker", () => {
         FakeNotification.reset();
         FakeNotification.permission = "granted";
         try {
-            const rs = stubRoom();
+            const rs = stubRoom("!room:localhost", "General");
             const tracker = new NotificationTracker(stubMatrix([rs.room]));
             env.fire("blur");
-            rs.emit(timelineEvent());
+            rs.emit(timelineEvent({ getType: () => "m.room.message" }));
             assert.equal(FakeNotification.instances.length, 1);
-            assert.equal(FakeNotification.instances[0]?.title, "@alice:localhost");
-            assert.equal(FakeNotification.instances[0]?.body, "hello world");
+            assert.equal(FakeNotification.instances[0]?.title, "General");
+            assert.equal(FakeNotification.instances[0]?.body, "Alice: hello world");
             assert.equal(FakeNotification.instances[0]?.tag, "!room:localhost");
             tracker.detachAll();
         } finally {

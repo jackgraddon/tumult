@@ -1076,6 +1076,10 @@ class FakeChatClient implements ChatClient {
         return "granted";
     }
 
+    public setNotificationPreferences(): void {
+        // no-op
+    }
+
     public supportsThreads(): boolean {
         return true;
     }

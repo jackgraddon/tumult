@@ -59,7 +59,8 @@ await build({
 });
 
 // The window icon (Linux/X11 reads it from the BrowserWindow; packages carry
-// their own copies from build/icons).
+// their own copies from build/icons). The tray icon is a separate white mark.
 await copyFile(join(appRoot, "build", "icons", "512x512.png"), join(appRoot, "dist", "icon.png"));
+await copyFile(join(appRoot, "build", "icons", "tray.svg"), join(appRoot, "dist", "tray.svg"));
 console.log("built dist/main.cjs");
 console.log("built dist/preload.cjs");

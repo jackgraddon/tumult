@@ -1051,6 +1051,10 @@ export class MatrixChatClient implements ChatClient {
         return notifications.requestPermission();
     }
 
+    public setNotificationPreferences(prefs: import("./contract.ts").NotificationPreferences): void {
+        this._notifications?.setPreferences(prefs);
+    }
+
     // Calls and voice live in call/rtc.ts; these stay explicit methods so tsc
     // keeps checking `implements ChatClient`.
     public supportsCalls(): boolean {

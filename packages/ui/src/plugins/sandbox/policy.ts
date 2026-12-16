@@ -41,6 +41,7 @@ export const CLIENT_RULES: Readonly<Record<keyof ChatClient, BridgeRule>> = {
     sendTyping: "invokedRoom",
     loadMore: "invokedRoom",
     timeline: "invokedRoom",
+    imagePacks: "invokedRoom",
 
     // No user data.
     supportsThreads: "always",
@@ -118,6 +119,7 @@ export const CLIENT_RULES: Readonly<Record<keyof ChatClient, BridgeRule>> = {
     resolveMediaDownload: "deny",
     resolveEncryptedMedia: "deny",
     requestNotificationPermission: "deny",
+    setNotificationPreferences: "deny",
     setRoomPinned: "deny",
     setRoomMuted: "deny",
     // Calls and voice: joining, media devices, who is in a call.

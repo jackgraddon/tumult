@@ -19,10 +19,11 @@
 import { stat, readFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 
-import { app, BrowserWindow, desktopCapturer, ipcMain, net, protocol, screen, session, shell } from "electron";
+import { app, BrowserWindow, Menu, Tray, desktopCapturer, ipcMain, nativeImage, net, protocol, screen, session, shell } from "electron";
 import type { Session, WebContents } from "electron";
 
-import { UPDATER_IPC } from "../../web/src/desktop.ts";
+import { DESKTOP_SETTINGS_IPC, UPDATER_IPC } from "../../web/src/desktop.ts";
+import type { DesktopSettings } from "../../web/src/desktop.ts";
 import type { UpdateSnapshot } from "../../../packages/ui/src/updater/bridge.ts";
 import { callbackTarget, DESKTOP_REDIRECT_URI, isAuthorizationRequest } from "./auth.ts";
 import { startDiscordIpcServer, type DiscordIpcServer } from "./discord-ipc-server.ts";
@@ -32,6 +33,9 @@ import { NATIVE_ACTIVITY_IPC, resolveNativeActivityPort, startNativeActivityServ
 import { APP_ORIGIN, APP_SCHEME, contentTypeFor, requestPath, route } from "./protocol.ts";
 import { createUpdater, type UpdaterController } from "./updater.ts";
 import { unsupportedSnapshot } from "./update-state.ts";
+import { DEFAULT_DESKTOP_SETTINGS, mergeDesktopSettings, readDesktopSettings, writeDesktopSettings } from "./desktop-settings.ts";
+import { syncLinuxAutostart } from "./launcher.ts";
+import { appRouteForDeepLink, extractDeepLink } from "./deeplink.ts";
 
 /** Defined by `scripts/build.ts` from the same env the web build reads. */
 declare const __TUMULT_ELEMENT_CALL_URL__: string;
@@ -70,10 +74,53 @@ if (DEV) {
 }
 const WEB_ROOT = resolve(DEV && process.env.TUMULT_WEB_ROOT ? process.env.TUMULT_WEB_ROOT : join(app.getAppPath(), "web"));
 
+const PROTOCOLS = ["tumult", "matrix"] as const;
+
+function registerProtocolHandlers(): void {
+    if (process.defaultApp && process.argv.length >= 2) {
+        const execPath = process.execPath;
+        const arg = process.argv[1];
+        if (arg) {
+            for (const scheme of PROTOCOLS) app.setAsDefaultProtocolClient(scheme, execPath, [arg]);
+        }
+        return;
+    }
+    for (const scheme of PROTOCOLS) app.setAsDefaultProtocolClient(scheme);
+}
+
+function handleDeepLink(rawUrl: string): void {
+    const route = appRouteForDeepLink(rawUrl);
+    if (!route) {
+        console.warn("[tumult] ignored deep link", rawUrl);
+        return;
+    }
+    if (!mainWindow) {
+        pendingDeepLink = route;
+        return;
+    }
+    showMainWindow();
+    void mainWindow.loadURL(`${APP_ORIGIN}${route}`);
+}
+
+let pendingDeepLink: string | null = (() => {
+    const link = extractDeepLink(process.argv);
+    return link ? appRouteForDeepLink(link) : null;
+})();
+
+// macOS delivers links via open-url, which can fire before ready.
+app.on("open-url", (event, url) => {
+    event.preventDefault();
+    if (app.isReady()) handleDeepLink(url);
+    else pendingDeepLink = appRouteForDeepLink(url) ?? pendingDeepLink;
+});
+
+registerProtocolHandlers();
+
 // One app instance per profile. Two would mean two MatrixClients on one
 // IndexedDB — the SDK's documented store corruption. The second launch focuses
 // the first window instead.
-if (!app.requestSingleInstanceLock()) {
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
     app.quit();
     process.exit(0);
 }
@@ -236,6 +283,8 @@ const WEB_PREFERENCES = {
  * window gets neither.
  */
 const PRELOAD = join(__dirname, "preload.cjs");
+const ICON = join(__dirname, "icon.png");
+const TRAY_ICON = join(__dirname, "tray.svg");
 
 // Two producers feed the one native activity bridge: Tumult's own newline-JSON
 // loopback RPC, and a Discord-compatible IPC sink for apps that already publish
@@ -257,6 +306,148 @@ function broadcastUpdate(snapshot: UpdateSnapshot): void {
 function updateEnvironment() {
     return { platform: process.platform, packaged: app.isPackaged, env: process.env };
 }
+
+function applyLoginItemSettings(settings: DesktopSettings): void {
+    if (!app.isPackaged) return;
+    if (process.platform === "linux") {
+        const execPath = process.env.APPIMAGE || process.execPath;
+        const args = settings.startMinimized ? ["--hidden"] : [];
+        void syncLinuxAutostart({ enabled: settings.startOnLogin, execPath, args }).catch((error: unknown) => {
+            console.warn("[tumult] could not update Linux autostart entry", error);
+        });
+        return;
+    }
+    // `openAsHidden` is supported on macOS/Windows; the pinned Electron types
+    // don't include it, so set through a narrow cast.
+    (app.setLoginItemSettings as (settings: { openAtLogin: boolean; openAsHidden?: boolean }) => void)({
+        openAtLogin: settings.startOnLogin,
+        openAsHidden: settings.startOnLogin && settings.startMinimized,
+    });
+}
+
+function showMainWindow(): void {
+    if (!mainWindow) {
+        mainWindow = createMainWindow();
+        return;
+    }
+    if (process.platform === "darwin") void app.dock?.show?.();
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+}
+
+function trayMenu(): Menu {
+    return Menu.buildFromTemplate([
+        { label: "Show Tumult", click: () => showMainWindow() },
+        { type: "separator" },
+        {
+            label: "Quit",
+            click: () => {
+                isQuitting = true;
+                app.quit();
+            },
+        },
+    ]);
+}
+
+function createTray(): void {
+    if (tray) return;
+    let image = nativeImage.createFromPath(TRAY_ICON);
+    if (image.isEmpty()) image = nativeImage.createFromPath(ICON);
+    if (process.platform === "darwin") image.setTemplateImage(true);
+    tray = new Tray(image);
+    tray.setToolTip("Tumult");
+    tray.setContextMenu(trayMenu());
+    tray.on("click", () => showMainWindow());
+}
+
+function syncTray(): void {
+    // Keep a tray when close-to-tray is on, on macOS (menu bar app), or when
+    // start-minimized is enabled so there is always a way to reveal the window.
+    if (desktopSettings.closeToTray || desktopSettings.startMinimized || process.platform === "darwin") createTray();
+    else {
+        tray?.destroy();
+        tray = null;
+    }
+}
+
+function badgeLabel(unreadCount: number, highlightCount: number): string {
+    if (highlightCount > 0) return highlightCount > 99 ? "99+" : String(highlightCount);
+    if (unreadCount > 0) return unreadCount > 99 ? "99+" : String(unreadCount);
+    return "";
+}
+
+function overlayImage(label: string): Electron.NativeImage | null {
+    if (!label) return null;
+    // Small 16x16 overlay badge for Windows taskbar (red dot + count).
+    const count = label.length > 2 ? "•" : label;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">
+  <circle cx="8" cy="8" r="8" fill="#d83a3a"/>
+  <text x="8" y="11" text-anchor="middle" font-size="${count.length > 1 ? "8" : "10"}" font-family="sans-serif" font-weight="700" fill="#ffffff">${count}</text>
+</svg>`;
+    return nativeImage.createFromDataURL(`data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`);
+}
+
+function trayImage(unread: boolean): Electron.NativeImage {
+    const base = nativeImage.createFromPath(TRAY_ICON).isEmpty()
+        ? nativeImage.createFromPath(ICON)
+        : nativeImage.createFromPath(TRAY_ICON);
+    // On Linux/Windows we can't reliably tint the tray icon; keep the base icon.
+    // (A dot variant would need a separate asset; keep it simple.)
+    if (process.platform === "darwin") base.setTemplateImage(!unread);
+    return base;
+}
+
+function applyBadge(unreadCount: number, highlightCount: number): void {
+    const label = badgeLabel(unreadCount, highlightCount);
+    if (process.platform === "darwin") {
+        app.dock?.setBadge(label);
+    }
+    if (process.platform === "win32" && mainWindow && !mainWindow.isDestroyed()) {
+        const img = overlayImage(label);
+        mainWindow.setOverlayIcon(img, label ? `${label} unread messages` : "No unread messages");
+    }
+    if (tray) {
+        const base = "Tumult";
+        tray.setToolTip(label ? `${base} (${label} unread)` : base);
+        // Keep tray icon stable; Linux tray hosts vary. macOS template icon is fine.
+        tray.setImage(trayImage(unreadCount > 0 || highlightCount > 0));
+    }
+    if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.setTitle(label ? `Tumult (${label})` : "Tumult");
+        if (process.platform !== "darwin" && process.platform !== "win32") {
+            // Unity/X11 hint; harmless elsewhere.
+            (mainWindow as BrowserWindow & { setBadgeCount?: (n: number) => boolean }).setBadgeCount?.(highlightCount || unreadCount);
+        }
+    }
+}
+
+function broadcastDesktopSettings(): void {
+    for (const window of BrowserWindow.getAllWindows()) {
+        window.webContents.send(DESKTOP_SETTINGS_IPC.update, desktopSettings);
+    }
+}
+
+async function updateDesktopSettings(patch: unknown): Promise<DesktopSettings> {
+    desktopSettings = mergeDesktopSettings(desktopSettings, patch);
+    await writeDesktopSettings(app.getPath("userData"), desktopSettings);
+    applyLoginItemSettings(desktopSettings);
+    syncTray();
+    broadcastDesktopSettings();
+    return desktopSettings;
+}
+
+ipcMain.on(DESKTOP_SETTINGS_IPC.snapshot, (event) => {
+    event.returnValue = desktopSettings;
+});
+ipcMain.handle(DESKTOP_SETTINGS_IPC.set, (_event, patch: unknown) => updateDesktopSettings(patch));
+ipcMain.on(DESKTOP_SETTINGS_IPC.show, () => showMainWindow());
+ipcMain.on(DESKTOP_SETTINGS_IPC.badge, (_event, badge: unknown) => {
+    const record = badge && typeof badge === "object" ? (badge as Record<string, unknown>) : {};
+    const unreadCount = typeof record.unreadCount === "number" && Number.isFinite(record.unreadCount) ? Math.max(0, Math.floor(record.unreadCount)) : 0;
+    const highlightCount = typeof record.highlightCount === "number" && Number.isFinite(record.highlightCount) ? Math.max(0, Math.floor(record.highlightCount)) : 0;
+    applyBadge(unreadCount, highlightCount);
+});
 
 // These are registered before `whenReady`, so the preload's synchronous
 // snapshot always has an answer, even during the first navigation.
@@ -280,6 +471,9 @@ function seedNative(window: BrowserWindow): void {
 
 let mainWindow: BrowserWindow | null = null;
 let authWindow: BrowserWindow | null = null;
+let tray: Tray | null = null;
+let isQuitting = false;
+let desktopSettings: DesktopSettings = { ...DEFAULT_DESKTOP_SETTINGS };
 
 /**
  * The MAS authorization flow, in a child window so the app window never leaves
@@ -345,7 +539,7 @@ function createMainWindow(): BrowserWindow {
         // Matches the built-in theme's dark surface closely enough to avoid a
         // white flash before the first paint; the page's theme takes over.
         backgroundColor: "#16181c",
-        icon: join(__dirname, "icon.png"),
+        icon: ICON,
         webPreferences: { ...WEB_PREFERENCES, preload: PRELOAD },
     });
 
@@ -369,7 +563,21 @@ function createMainWindow(): BrowserWindow {
     window.webContents.on("will-navigate", (event) => guard(event, event.url));
     window.webContents.on("will-redirect", (event) => guard(event, event.url));
 
-    window.once("ready-to-show", () => window.show());
+    const loginItem = app.getLoginItemSettings() as Electron.LoginItemSettings & { wasOpenedAsHidden?: boolean };
+    const startHidden =
+        process.argv.includes("--hidden") ||
+        process.argv.includes("--minimized") ||
+        (desktopSettings.startMinimized && (loginItem.wasOpenedAtLogin || loginItem.wasOpenedAsHidden === true));
+    window.once("ready-to-show", () => {
+        if (!startHidden) window.show();
+    });
+    window.on("close", (event) => {
+        if (isQuitting || !desktopSettings.closeToTray) return;
+        // Only hide when a tray exists to bring the window back.
+        if (!tray) return;
+        event.preventDefault();
+        window.hide();
+    });
     window.on("closed", () => {
         if (mainWindow === window) mainWindow = null;
     });
@@ -380,17 +588,20 @@ function createMainWindow(): BrowserWindow {
 
 // ── Lifecycle ─────────────────────────────────────────────────────────────────
 
-app.on("second-instance", () => {
-    if (!mainWindow) return;
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.focus();
+app.on("second-instance", (_event, argv) => {
+    showMainWindow();
+    const link = extractDeepLink(argv);
+    if (link) handleDeepLink(link);
 });
 
 // Every webContents — both windows here, and anything created later — gets the
 // same lock-down: no popups (http(s) links go to the OS browser), no <webview>.
 app.on("web-contents-created", (_event, contents) => lockDown(contents));
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+    desktopSettings = await readDesktopSettings(app.getPath("userData"));
+    applyLoginItemSettings(desktopSettings);
+
     protocol.handle(APP_SCHEME, (request) =>
         handleApp(request).catch((error: unknown) => {
             console.error("[tumult] app:// handler failed", error);
@@ -400,7 +611,13 @@ app.whenReady().then(() => {
     harden(session.defaultSession);
     updaterController = createUpdater(updateEnvironment());
     updaterController.onChange(broadcastUpdate);
+    syncTray();
     mainWindow = createMainWindow();
+    if (pendingDeepLink) {
+        const route = pendingDeepLink;
+        pendingDeepLink = null;
+        void mainWindow.loadURL(`${APP_ORIGIN}${route}`);
+    }
 
     // The loopback RPC a native app on this machine pushes activity through: the
     // feed's producer. The smoke test binds `0` for a safe ephemeral port; a
@@ -431,8 +648,16 @@ app.whenReady().then(() => {
     app.exit(1);
 });
 
+app.on("before-quit", () => {
+    isQuitting = true;
+});
+
 app.on("window-all-closed", () => {
-    if (process.platform !== "darwin") app.quit();
+    // macOS apps stay alive with no window; on other platforms quit unless the
+    // user asked to keep running in the tray.
+    if (process.platform === "darwin") return;
+    if (desktopSettings.closeToTray) return;
+    app.quit();
 });
 
 // Release both producer endpoints when the app quits: the RPC's port (so a
