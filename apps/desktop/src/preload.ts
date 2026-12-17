@@ -18,11 +18,7 @@
 
 import { contextBridge, ipcRenderer } from "electron";
 
-<<<<<<< HEAD
-import { NATIVE_ACTIVITY_IPC, NATIVE_QUIT_ACK_IPC, NATIVE_QUIT_IPC, UPDATER_IPC } from "../../web/src/desktop.ts";
-=======
-import { NATIVE_ACTIVITY_IPC, NATIVE_QUIT_ACK_IPC, NATIVE_QUIT_IPC, UPDATER_IPC } from "../../web/src/desktop.ts";
->>>>>>> 759859b3fa460d758b17e90f08b1a1a20c26e8bf
+import { DESKTOP_SETTINGS_IPC, NATIVE_ACTIVITY_IPC, NATIVE_QUIT_ACK_IPC, NATIVE_QUIT_IPC, UPDATER_IPC } from "../../web/src/desktop.ts";
 
 // The bridge value types, the same shapes the shell reads. `import type` only —
 // esbuild erases them, so the renderer-side preload never pulls Vue or the RPC

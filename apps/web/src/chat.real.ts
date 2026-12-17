@@ -50,15 +50,38 @@ const voiceEnabled = import.meta.env.VITE_VOICE !== "0";
  */
 const desktop = import.meta.env.VITE_DESKTOP === "1";
 
-const redirectUri = desktop ? DESKTOP_REDIRECT_URI : `${window.location.origin}/auth/callback`;
+/**
+ * The mobile build (`VITE_MOBILE=1`, built by `apps/mobile`) runs inside a
+ * Capacitor WebView. We use an HTTPS App Link redirect (verified by
+ * `assetlinks.json` on the host of `VITE_CLIENT_URI`) so MAS policies do not
+ * need a custom scheme allowlist and users do not need to reconfigure their
+ * servers.
+ */
+const mobile = import.meta.env.VITE_MOBILE === "1";
+
+function mobileRedirectUri(clientUri: string): string {
+    const u = new URL(clientUri);
+    if (u.protocol !== "https:") {
+        throw new Error("VITE_CLIENT_URI must be https for mobile App Link redirects.");
+    }
+    return `${u.origin}/auth/callback`;
+}
+
+/** Redirect URI for the OAuth callback. */
+const redirectUri = desktop
+    ? DESKTOP_REDIRECT_URI
+    : mobile
+      ? mobileRedirectUri(appClientUri || "https://tumult.jackg.cc")
+      : `${window.location.origin}/auth/callback`;
 
 /**
  * A browser app served over http can only be on loopback, and MAS only permits
  * a loopback redirect for a `native` client. So the application type follows
  * from how this instance is actually served: https deployment registers as
  * `web`, local dev registers as `native`. The desktop is `native` by definition.
+ * Mobile uses an HTTPS App Link redirect registered as `native`.
  */
-const applicationType = !desktop && window.location.protocol === "https:" ? "web" : "native";
+const applicationType = mobile || desktop || window.location.protocol !== "https:" ? "native" : "web";
 
 /**
  * The single ChatClient for this window.

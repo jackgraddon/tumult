@@ -1,0 +1,24 @@
+{
+  "name": "@tumult/mobile",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Tumult mobile app (Capacitor, Android/iOS)",
+  "scripts": {
+    "build:web": "node scripts/build-web.ts",
+    "sync": "cap sync",
+    "sync:android": "cap sync android",
+    "open:android": "cap open android",
+    "android": "node scripts/android.ts",
+    "cap": "cap"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.4.3",
+    "@capacitor/app": "^7.1.0",
+    "@capacitor/core": "^7.4.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.4.3",
+    "typescript": "^5.9.3"
+  }
+}

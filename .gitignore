@@ -38,5 +38,9 @@ apps/web/test-results/
 apps/web/test/.mas-session.json
 apps/web/test/.live-session.json
 
+# Mobile build output
+apps/mobile/www/**
+!apps/mobile/www/.gitkeep
+
 # Unit-test coverage (pnpm -r test:coverage)
 coverage/

@@ -22,12 +22,8 @@ import { join, resolve, sep } from "node:path";
 import { app, BrowserWindow, Menu, Tray, desktopCapturer, ipcMain, nativeImage, net, protocol, screen, session, shell } from "electron";
 import type { Session, WebContents } from "electron";
 
-<<<<<<< HEAD
-import { NATIVE_QUIT_ACK_IPC, NATIVE_QUIT_IPC, UPDATER_IPC } from "../../web/src/desktop.ts";
+import { DESKTOP_SETTINGS_IPC, NATIVE_QUIT_ACK_IPC, NATIVE_QUIT_IPC, UPDATER_IPC } from "../../web/src/desktop.ts";
 import type { DesktopSettings } from "../../web/src/desktop.ts";
-=======
-import { NATIVE_QUIT_ACK_IPC, NATIVE_QUIT_IPC, UPDATER_IPC } from "../../web/src/desktop.ts";
->>>>>>> 759859b3fa460d758b17e90f08b1a1a20c26e8bf
 import type { UpdateSnapshot } from "../../../packages/ui/src/updater/bridge.ts";
 import { callbackTarget, DESKTOP_REDIRECT_URI, isAuthorizationRequest } from "./auth.ts";
 import { startDiscordIpcServer, type DiscordIpcServer } from "./discord-ipc-server.ts";

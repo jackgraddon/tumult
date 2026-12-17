@@ -41,7 +41,21 @@ export const CLIENT_RULES: Readonly<Record<keyof ChatClient, BridgeRule>> = {
     sendTyping: "invokedRoom",
     loadMore: "invokedRoom",
     timeline: "invokedRoom",
-    imagePacks: "invokedRoom",
+    // Packs resolve through pinned rooms and parent spaces in practice; keep
+    // access denied from sandbox lane by default (conservative).
+    imagePacks: "deny",
+    // Pack management: room state, account data and uploads.
+    roomImagePacks: "deny",
+    globalImagePacks: "deny",
+    saveImagePack: "deny",
+    uploadImagePackImage: "deny",
+    setImagePackEverywhere: "deny",
+    personalImagePack: "deny",
+    savePersonalImagePack: "deny",
+    // Stickers name packs beyond the invoked room, and sending one is a
+    // message the plugin's lanes do not convey.
+    stickerPacks: "deny",
+    sendSticker: "deny",
 
     // No user data.
     supportsThreads: "always",
@@ -75,21 +89,6 @@ export const CLIENT_RULES: Readonly<Record<keyof ChatClient, BridgeRule>> = {
     updateRoomSettings: "deny",
     powerLevels: "deny",
     banned: "deny",
-    // Packs resolve through pinned rooms and parent spaces, so the snapshot
-    // names rooms beyond the one the plugin was invoked in.
-    imagePacks: "deny",
-    // Pack management: room state, account data and uploads.
-    roomImagePacks: "deny",
-    globalImagePacks: "deny",
-    saveImagePack: "deny",
-    uploadImagePackImage: "deny",
-    setImagePackEverywhere: "deny",
-    personalImagePack: "deny",
-    savePersonalImagePack: "deny",
-    // Stickers name packs beyond the invoked room (see imagePacks), and
-    // sending one is a message the plugin's lanes do not convey.
-    stickerPacks: "deny",
-    sendSticker: "deny",
     // Profile and presence.
     setProfile: "deny",
     setOwnPresence: "deny",
