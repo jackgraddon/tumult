@@ -7,21 +7,20 @@
  */
 import type { Router } from "vue-router";
 
-function getAppLinkHost(): string | null {
-    const uri = import.meta.env.VITE_CLIENT_URI;
-    if (!uri) return null;
+function getAppLinkHost(clientUri: string | undefined = (import.meta as any).env?.VITE_CLIENT_URI): string | null {
+    if (!clientUri) return null;
     try {
-        const parsed = new URL(uri);
+        const parsed = new URL(clientUri);
         return parsed.protocol === "https:" ? parsed.hostname : null;
     } catch {
         return null;
     }
 }
 
-function normalizeToAppPath(url: string): string | null {
+export function normalizeToAppPath(url: string, clientUri?: string): string | null {
     try {
         const parsed = new URL(url);
-        const appLinkHost = getAppLinkHost();
+        const appLinkHost = getAppLinkHost(clientUri);
         // HTTPS App Link: https://<VITE_CLIENT_URI host>/auth/callback?...
         if (appLinkHost && parsed.protocol === "https:" && parsed.hostname === appLinkHost) {
             if (parsed.pathname === "/auth/callback" || parsed.pathname.endsWith("/auth/callback")) {
@@ -51,9 +50,32 @@ function normalizeToAppPath(url: string): string | null {
 
 export type MobileBackHandler = () => boolean;
 
-export function setupMobileDeepLinks(router: Router, onBack?: () => boolean): void {
+type BackRouter = {
+    options: { history: { state?: { back?: unknown } | null } };
+    back: () => void;
+};
+
+export function shouldHandleMobileBack(
+    router: BackRouter,
+    onBack?: () => boolean,
+): "consumed" | "back" | "noop" {
+    if (onBack?.()) return "consumed";
+    const state = router.options.history.state as { back?: unknown } | undefined;
+    if (state?.back != null) return "back";
+    return "noop";
+}
+
+let backHandler: (() => boolean) | undefined;
+let deepLinksSetup = false;
+
+export function setMobileBackHandler(handler?: () => boolean): void {
+    backHandler = handler;
+}
+
+export function setupMobileDeepLinks(router: Router): void {
     const isMobile = import.meta.env.VITE_MOBILE === "1";
-    if (!isMobile) return;
+    if (!isMobile || deepLinksSetup) return;
+    deepLinksSetup = true;
 
     void import("@capacitor/app")
         .then(({ App }) => {
@@ -75,15 +97,11 @@ export function setupMobileDeepLinks(router: Router, onBack?: () => boolean): vo
             });
 
             // Android hardware/system back button: let the app consume it first.
+            // Treat back like Escape: close in-app surfaces, navigate back in
+            // router history when possible, but never exit/minimize the app.
             App.addListener("backButton", () => {
-                if (onBack && onBack()) return;
-                // If nothing consumed it, try router back; if we can't go back, exit.
-                if (router.options.history.state?.back) {
-                    router.back();
-                } else {
-                    // No history to go back to — minimize/exit app behavior is default.
-                    void App.exitApp();
-                }
+                const action = shouldHandleMobileBack(router, backHandler);
+                if (action === "back") router.back();
             });
         })
         .catch(() => {

@@ -316,7 +316,10 @@ export default defineConfig(({ mode }) => {
     };
 
     return {
-        base: mobile ? "./" : "/",
+        // Capacitor serves the bundle from the WebView root at an absolute path.
+        // A relative base would resolve `./assets/…` under `/auth/` on a deep
+        // link or reload, 404ing the whole app.
+        base: "/",
         plugins: [vue(), cspMeta, sandboxFrame(connectSrc), pluginAssetApi()],
         // Read env files from the repo root, where `vercel pull` writes them and
         // where the local `.env.local` lives. See `envDir` above.

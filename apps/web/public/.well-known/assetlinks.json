@@ -3,6 +3,9 @@
   "target": {
     "namespace": "android_app",
     "package_name": "io.github.jackgraddon.tumult",
-    "sha256_cert_fingerprints": ["86:0A:66:D2:02:F6:65:8F:44:99:93:25:E7:BE:52:7C:A3:E3:4B:6F:3F:FD:41:98:62:BB:FE:7F:56:B7:ED:7C"]
+    "sha256_cert_fingerprints": [
+      "86:0A:66:D2:02:F6:65:8F:44:99:93:25:E7:BE:52:7C:A3:E3:4B:6F:3F:FD:41:98:62:BB:FE:7F:56:B7:ED:7C",
+      "6B:F2:71:8B:75:82:C7:8E:09:90:84:5C:EE:E1:C3:C9:83:DE:E7:71:8F:E6:72:D7:3D:05:29:8A:34:39:E5:8B"
+    ]
   }
 }]

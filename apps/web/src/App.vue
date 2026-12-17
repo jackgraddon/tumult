@@ -5,6 +5,7 @@ import { router } from "./router.ts";
 import { setupMobileDeepLinks } from "./mobile.ts";
 
 onMounted(() => {
+    // Registers Capacitor URL/back listeners once. AppView sets the back handler.
     setupMobileDeepLinks(router);
 });
 </script>

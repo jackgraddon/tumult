@@ -32,10 +32,11 @@ Or use the helper (build + sync):
 pnpm --filter @tumult/mobile android
 ```
 
-## OAuth redirect (tumult://)
-- Mobile uses redirect URI `tumult://auth/callback` and registers as `native`.
-- Android intent filter should be configured for scheme `tumult` (host `auth`, path `/callback`) — add in `android/app/src/main/AndroidManifest.xml` when setting up the native project.
-- The web app listens for deep links via `@capacitor/app` (`App.getLaunchUrl` / `appUrlOpen`) and routes to `/auth/callback`.
+## OAuth redirect (HTTPS App Link)
+- Mobile uses redirect URI `https://<VITE_CLIENT_URI host>/auth/callback` and registers as `native`.
+- This avoids custom-scheme redirects (`tumult://` is not accepted by MAS by default), so no homeserver/MAS configuration is required by the person using the client.
+- Android catches the callback via an App Links intent filter (`android:autoVerify`, `https://tumult.jackg.cc/auth/callback`) in `android/app/src/main/AndroidManifest.xml`. The host must serve `/.well-known/assetlinks.json` with this app's signing certificate fingerprint.
+- The web app listens for deep links via `@capacitor/app` (`App.getLaunchUrl` / `appUrlOpen`) and normalizes them to `/auth/callback`.
 
 ## Notes
 - This is Milestone A scaffolding: “runs, logs in, can chat” is the goal; polish, notifications, and iOS are follow-ups.

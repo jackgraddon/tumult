@@ -52,10 +52,10 @@ const desktop = import.meta.env.VITE_DESKTOP === "1";
 
 /**
  * The mobile build (`VITE_MOBILE=1`, built by `apps/mobile`) runs inside a
- * Capacitor WebView. We use an HTTPS App Link redirect (verified by
- * `assetlinks.json` on the host of `VITE_CLIENT_URI`) so MAS policies do not
- * need a custom scheme allowlist and users do not need to reconfigure their
- * servers.
+ * Capacitor WebView. It uses an HTTPS App Link redirect on the client URI host
+ * so no homeserver/MAS configuration is required (custom schemes are not
+ * reliably approved by default). Android catches the verified link and forwards
+ * it to the app; `mobile.ts` routes it to the SPA's `/auth/callback` handler.
  */
 const mobile = import.meta.env.VITE_MOBILE === "1";
 
@@ -79,7 +79,7 @@ const redirectUri = desktop
  * a loopback redirect for a `native` client. So the application type follows
  * from how this instance is actually served: https deployment registers as
  * `web`, local dev registers as `native`. The desktop is `native` by definition.
- * Mobile uses an HTTPS App Link redirect registered as `native`.
+ * Mobile uses an HTTPS App Link redirect and registers as `native`.
  */
 const applicationType = mobile || desktop || window.location.protocol !== "https:" ? "native" : "web";
 

@@ -559,6 +559,14 @@ provide(ImageViewerKey, imageViewer);
 provide(LinkPreviewsKey, new LinkPreviewController((request) => props.client.urlPreview(request)));
 
 function handleBack(): boolean {
+    if (imageViewer.current.value) {
+        imageViewer.close();
+        return true;
+    }
+    if (roomAction.value) {
+        roomAction.value = null;
+        return true;
+    }
     if (appSettingsOpen.value) {
         const consumed = settingsDialogRef.value?.goBack?.();
         if (consumed) return true;
@@ -567,6 +575,10 @@ function handleBack(): boolean {
     }
     if (settingsOpen.value) {
         closeSettings();
+        return true;
+    }
+    if (emojiPacksRoomId.value !== null) {
+        emojiPacksRoomId.value = null;
         return true;
     }
     if (threadView.value) {
@@ -579,10 +591,6 @@ function handleBack(): boolean {
     }
     if (statusModal.value) {
         statusModal.value = false;
-        return true;
-    }
-    if (emojiPacksRoomId.value !== null) {
-        emojiPacksRoomId.value = null;
         return true;
     }
     if (phone.value) {

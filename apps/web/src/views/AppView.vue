@@ -12,7 +12,7 @@ import {
 import type { ChatClient } from "@tumult/core";
 
 import { decodeGuildId, decodeRoomId, encodeGuildId, encodeRoomId } from "../routing.ts";
-import { setupMobileDeepLinks } from "../mobile.ts";
+import { setMobileBackHandler, setupMobileDeepLinks } from "../mobile.ts";
 import { pluginInstallController } from "../plugins/controller.ts";
 import { themeController } from "../theme/controller.ts";
 
@@ -56,7 +56,11 @@ provide(PluginInstallKey, pluginInstallController);
  * client — which does need the SDK — is this view's job now.
  */
 const chat = shallowRef<ChatClient | null>(null);
-const shell = ref<{ plugins: PluginRegistry; hrefFor: (next: RoomSelection) => string } | null>(null);
+const shell = ref<{
+    plugins: PluginRegistry;
+    hrefFor: (next: RoomSelection) => string;
+    handleBack?: () => boolean;
+} | null>(null);
 const showMembers = ref(true);
 const showRoomList = ref(true);
 const startError = ref<string | null>(null);
@@ -184,7 +188,8 @@ async function signOut(): Promise<void> {
 }
 
 onMounted(() => {
-    setupMobileDeepLinks(router, () => shell.value?.handleBack?.() ?? false);
+    setupMobileDeepLinks(router);
+    setMobileBackHandler(() => shell.value?.handleBack?.() ?? false);
 });
 
 </script>
