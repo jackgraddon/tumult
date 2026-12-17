@@ -213,6 +213,12 @@ function signOut(): void {
     position: fixed;
     inset: 0;
     display: flex;
+    /* Portalled to body, outside .tumult-shell, so this full-screen surface
+       carries its own safe-area insets (mobile status/nav bars). */
+    padding-top: env(safe-area-inset-top);
+    padding-right: env(safe-area-inset-right);
+    padding-bottom: env(safe-area-inset-bottom);
+    padding-left: env(safe-area-inset-left);
     background: var(--settings-bg);
     color: var(--text-primary);
 }
