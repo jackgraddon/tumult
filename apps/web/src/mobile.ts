@@ -49,7 +49,9 @@ function normalizeToAppPath(url: string): string | null {
     }
 }
 
-export function setupMobileDeepLinks(router: Router): void {
+export type MobileBackHandler = () => boolean;
+
+export function setupMobileDeepLinks(router: Router, onBack?: () => boolean): void {
     const isMobile = import.meta.env.VITE_MOBILE === "1";
     if (!isMobile) return;
 
@@ -70,6 +72,18 @@ export function setupMobileDeepLinks(router: Router): void {
                 const appPath = normalizeToAppPath(event.url);
                 if (!appPath) return;
                 void router.replace(appPath);
+            });
+
+            // Android hardware/system back button: let the app consume it first.
+            App.addListener("backButton", () => {
+                if (onBack && onBack()) return;
+                // If nothing consumed it, try router back; if we can't go back, exit.
+                if (router.options.history.state?.back) {
+                    router.back();
+                } else {
+                    // No history to go back to — minimize/exit app behavior is default.
+                    void App.exitApp();
+                }
             });
         })
         .catch(() => {

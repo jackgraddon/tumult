@@ -115,6 +115,16 @@ function signOut(): void {
     close();
     emit("signOut");
 }
+
+function goBack(): boolean {
+    if (narrow.value && narrowView.value === "page") {
+        narrowView.value = "nav";
+        return true;
+    }
+    return false;
+}
+
+defineExpose({ goBack });
 </script>
 
 <template>

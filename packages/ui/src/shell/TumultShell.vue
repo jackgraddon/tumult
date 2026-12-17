@@ -558,7 +558,47 @@ const imageViewer = createImageViewerController(media.resolveDownload, media.res
 provide(ImageViewerKey, imageViewer);
 provide(LinkPreviewsKey, new LinkPreviewController((request) => props.client.urlPreview(request)));
 
-defineExpose({ registry, plugins, hrefFor });
+function handleBack(): boolean {
+    if (appSettingsOpen.value) {
+        const consumed = settingsDialogRef.value?.goBack?.();
+        if (consumed) return true;
+        appSettingsOpen.value = false;
+        return true;
+    }
+    if (settingsOpen.value) {
+        closeSettings();
+        return true;
+    }
+    if (threadView.value) {
+        closeThread();
+        return true;
+    }
+    if (securityModalOpen.value) {
+        securityModalOpen.value = false;
+        return true;
+    }
+    if (statusModal.value) {
+        statusModal.value = false;
+        return true;
+    }
+    if (emojiPacksRoomId.value !== null) {
+        emojiPacksRoomId.value = null;
+        return true;
+    }
+    if (phone.value) {
+        if (phoneScreen.value === "members") {
+            phoneScreen.value = "room";
+            return true;
+        }
+        if (phoneScreen.value === "room") {
+            phoneScreen.value = "nav";
+            return true;
+        }
+    }
+    return false;
+}
+
+defineExpose({ registry, plugins, hrefFor, handleBack });
 
 const rooms = useSubscribable(props.client.rooms);
 const connection = useSubscribable(props.client.connection);
@@ -612,6 +652,7 @@ const settingsRoomId = ref<string | null>(null);
 // can deep-link; the overlay itself owns the selection once it is open.
 const appSettingsOpen = ref(false);
 const appSettingsTab = ref<string | null>(null);
+const settingsDialogRef = ref<{ goBack?: () => boolean } | null>(null);
 
 function openAppSettings(tab: string | null = null): void {
     appSettingsTab.value = tab;
@@ -1220,6 +1261,7 @@ const threadsEnabled = computed(() => connection.value === "syncing" && props.cl
             @close="emojiPacksRoomId = null"
         />
         <SettingsDialog
+            ref="settingsDialogRef"
             :client="client"
             :open="appSettingsOpen"
             :initial-tab="appSettingsTab"

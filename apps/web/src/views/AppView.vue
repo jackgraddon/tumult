@@ -12,6 +12,7 @@ import {
 import type { ChatClient } from "@tumult/core";
 
 import { decodeGuildId, decodeRoomId, encodeGuildId, encodeRoomId } from "../routing.ts";
+import { setupMobileDeepLinks } from "../mobile.ts";
 import { pluginInstallController } from "../plugins/controller.ts";
 import { themeController } from "../theme/controller.ts";
 
@@ -181,6 +182,11 @@ async function signOut(): Promise<void> {
     await chat.value.logout();
     await router.replace({ name: "login" });
 }
+
+onMounted(() => {
+    setupMobileDeepLinks(router, () => shell.value?.handleBack?.() ?? false);
+});
+
 </script>
 
 <template>
