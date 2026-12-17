@@ -78,7 +78,10 @@ body {
     justify-content: center;
     gap: var(--space-4);
     min-height: 100dvh;
-    padding: var(--space-5);
+    padding-top: max(var(--space-5), env(safe-area-inset-top, 0px));
+    padding-right: max(var(--space-5), env(safe-area-inset-right, 0px));
+    padding-bottom: max(var(--space-5), env(safe-area-inset-bottom, 0px));
+    padding-left: max(var(--space-5), env(safe-area-inset-left, 0px));
     text-align: center;
 }
 
