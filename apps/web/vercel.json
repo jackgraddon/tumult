@@ -23,6 +23,6 @@
     }
   ],
   "rewrites": [
-    { "source": "/((?!sandbox\\.(?:html|js)$).*)", "destination": "/index.html" }
+    { "source": "/((?!sandbox\\.(?:html|js)$|\\.well-known/).*)", "destination": "/index.html" }
   ]
 }
