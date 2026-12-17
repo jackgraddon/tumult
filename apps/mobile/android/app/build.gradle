@@ -1,5 +1,14 @@
 apply plugin: 'com.android.application'
 
+// Release signing lives in local.properties (gitignored) so the keystore and
+// its passwords are never committed. Debug builds keep using the standard
+// debug keystore.
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file("local.properties")
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+}
+
 android {
     namespace "io.github.jackgraddon.tumult"
     compileSdk rootProject.ext.compileSdkVersion
@@ -16,8 +25,19 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (keystoreProperties["release.storeFile"]) {
+                storeFile rootProject.file(keystoreProperties["release.storeFile"])
+                storePassword keystoreProperties["release.storePassword"]
+                keyAlias keystoreProperties["release.keyAlias"]
+                keyPassword keystoreProperties["release.keyPassword"]
+            }
+        }
+    }
     buildTypes {
         release {
+            signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
