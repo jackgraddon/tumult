@@ -15,6 +15,18 @@ const appRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const webRoot = join(appRoot, "..", "web");
 const repoRoot = join(appRoot, "..", "..");
 
+function run(cmd: string, args: string[]) {
+    const res = spawnSync(cmd, args, { cwd: repoRoot, stdio: "inherit" });
+    if (res.status !== 0) process.exit(res.status ?? 1);
+}
+
+// Build the workspace packages first — `vite build` resolves them via their
+// dist/ entry points, and the web app's own `prebuild` hook (which does this)
+// is bypassed by `pnpm exec vite`. Skipping it breaks CI, where dist/ does
+// not exist yet.
+run("pnpm", ["--filter", "@tumult/core", "build"]);
+run("pnpm", ["--filter", "@tumult/theme", "build"]);
+
 const res = spawnSync(
     "pnpm",
     ["--filter", "@tumult/web", "exec", "vite", "build", "--outDir", join(appRoot, "www")],
