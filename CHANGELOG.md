@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.4.15](https://github.com/jackgraddon/tumult/compare/v0.4.14...v0.4.15) (2026-12-18)
+
+
+### Features
+
+* Incorporate recent updates across core, desktop, and UI packages ([f22b3c6](https://github.com/jackgraddon/tumult/commit/f22b3c6ad4c7f91836c0c34ad6ac3587d5dce536))
+* Incorporate recent updates across core, desktop, and UI packages ([7d5c535](https://github.com/jackgraddon/tumult/commit/7d5c535a78b57cb7dc38f6a779221b279aec6129))
+* **mobile:** add iOS app scaffolding (Capacitor) ([2cf5275](https://github.com/jackgraddon/tumult/commit/2cf5275d6bfe8676c99d4ee5270a4bf15afcc769))
+
+
+### Bug Fixes
+
+* **mobile-ios:** complete OAuth in embedded Safari sheet ([c3ca336](https://github.com/jackgraddon/tumult/commit/c3ca33662b7ad01d25428e927d9f9081c278ffa2))
+* **mobile:** add safe-area insets to portalled settings and image viewer overlays ([9baf39a](https://github.com/jackgraddon/tumult/commit/9baf39a6d5806e0692e9a4694a79b12c6778037a))
+* **mobile:** add viewport-fit and safe-area insets ([f34f8a4](https://github.com/jackgraddon/tumult/commit/f34f8a468d26fdc3e2755736b02ce3daa5639f0f))
+* **mobile:** adopt iOS scene lifecycle to prevent launch crash ([936c841](https://github.com/jackgraddon/tumult/commit/936c841325159368368130cc46f8c6506566521a))
+* **mobile:** handle Android back button in app and settings ([ebe9bc6](https://github.com/jackgraddon/tumult/commit/ebe9bc6fb45777c3b3dfe4f9f1e3661ba15c4167))
+* **mobile:** HTTPS App Links OAuth and back-button-as-Escape ([c126cf3](https://github.com/jackgraddon/tumult/commit/c126cf34e02f9fa46225eef8c033e9d71c982db6))
+* **mobile:** inset WebView below status bar and above nav bar ([1aaeed0](https://github.com/jackgraddon/tumult/commit/1aaeed058ede5d733bd415bb512b21258ad92bf0))
+* resolve merge conflict markers from branch merge ([251b9cf](https://github.com/jackgraddon/tumult/commit/251b9cfc313e0302721fb27a05af96939d2456cf))
+* **web:** serve .well-known/* via Vercel rewrites ([4a424ff](https://github.com/jackgraddon/tumult/commit/4a424ffc646ab95a379d9ee57a360ff620d82c9b))
+
 ### [0.4.14](https://github.com/jackgraddon/tumult/compare/v0.4.13...v0.4.14) (2026-12-04)
 
 
