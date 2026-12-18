@@ -16,7 +16,7 @@
       "version": "0.5.0",
       "versionDate": "2026-12-18T23:06:52.095Z",
       "versionDescription": "Tumult 0.5.0",
-      "downloadURL": "https://github.com/jackgraddon/tumult/releases/download/v0.5.0/Tumult-unsigned.ipa",
+      "downloadURL": "https://github.com/jackgraddon/tumult/releases/download/v0.5.0/Tumult.ipa",
       "size": 10565151,
       "minOSVersion": "15.0",
       "versions": [
@@ -25,7 +25,7 @@
           "buildVersion": "1",
           "date": "2026-12-18T23:06:52.095Z",
           "localizedDescription": "Tumult 0.5.0",
-          "downloadURL": "https://github.com/jackgraddon/tumult/releases/download/v0.5.0/Tumult-unsigned.ipa",
+          "downloadURL": "https://github.com/jackgraddon/tumult/releases/download/v0.5.0/Tumult.ipa",
           "size": 10565151,
           "sha256": "7b2741319d0d7e0f279c8528c9198cc66a254f7b9fbc8455468c635b60d4845a",
           "minOSVersion": "15.0"
