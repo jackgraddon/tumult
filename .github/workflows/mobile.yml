@@ -1,0 +1,247 @@
+name: Mobile builds
+
+# Builds the Capacitor mobile app (apps/mobile) for Android and iOS. On a v* tag
+# the packages are attached as RAW release assets to the release `pnpm release`
+# cut for that tag (same pattern as desktop.yml). A branch push or a manual run
+# has no tag, so it falls back to workflow artifacts.
+#
+# Build-time env: the mobile bundles a REAL-client web build, which needs
+# VITE_CLIENT_URI (apps/web/vite.config.ts fails the build without it). It is a
+# public URL identifying the application to the IdP — not a secret — so it comes
+# from a repository VARIABLE (Settings → Secrets and variables → Actions →
+# Variables), set once:
+#   gh variable set VITE_CLIENT_URI --body https://tumult.example.org
+#
+# Android release signing (tag builds): provide these repository SECRETS:
+#   ANDROID_KEYSTORE_BASE64  base64-encoded .jks/.keystore
+#   ANDROID_STORE_PASSWORD
+#   ANDROID_KEY_ALIAS
+#   ANDROID_KEY_PASSWORD
+# If signing secrets are absent, the workflow still builds a debug APK.
+#
+# iOS: builds an UNSIGNED .ipa (no Apple signing/secrets required) suitable for
+# sideloading with tools that apply their own signing (AltStore/Sideloadly/etc).
+# A properly signed/TestFlight IPA would require Apple certificates/profiles.
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+    branches:
+      - '**'
+    paths:
+      - 'apps/mobile/**'
+      - 'apps/web/**'
+      - 'packages/**'
+      - '.github/workflows/mobile.yml'
+      - 'pnpm-lock.yaml'
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VITE_CLIENT_URI: ${{ vars.VITE_CLIENT_URI }}
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+    - name: Checkout Repository
+      uses: actions/checkout@v5
+
+    - name: Require VITE_CLIENT_URI
+      run: |
+        if [ -z "$VITE_CLIENT_URI" ]; then
+          echo "::error::Set the repository variable VITE_CLIENT_URI (see the comment at the top of mobile.yml)."
+          exit 1
+        fi
+
+    - name: Setup pnpm
+      uses: pnpm/action-setup@v6
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+        cache: 'pnpm'
+
+    - name: Setup Java
+      uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: '21'
+
+    - name: Setup Android SDK
+      uses: android-actions/setup-android@v3
+
+    - name: Install Dependencies
+      run: pnpm install --frozen-lockfile
+
+    - name: Build web (mobile)
+      run: pnpm --filter @tumult/mobile build:web
+
+    - name: Sync Capacitor Android
+      run: pnpm --filter @tumult/mobile exec cap sync android
+
+    - name: Configure release signing
+      if: github.ref_type == 'tag'
+      env:
+        ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+        ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      run: |
+        set -euo pipefail
+        if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+          echo "::warning::Android signing secrets not set; building a debug APK."
+          exit 0
+        fi
+        mkdir -p apps/mobile/android/keystore
+        echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > apps/mobile/android/keystore/release.jks
+        cat > apps/mobile/android/local.properties <<EOF
+        sdk.dir=$ANDROID_SDK_ROOT
+        release.storeFile=keystore/release.jks
+        release.storePassword=$ANDROID_STORE_PASSWORD
+        release.keyAlias=$ANDROID_KEY_ALIAS
+        release.keyPassword=$ANDROID_KEY_PASSWORD
+        EOF
+
+    - name: Build APK
+      run: |
+        set -euo pipefail
+        cd apps/mobile/android
+        if [ "${{ github.ref_type }}" = "tag" ] && [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+          ./gradlew assembleRelease
+        else
+          ./gradlew assembleDebug
+        fi
+
+    - name: Locate APK
+      id: apk
+      run: |
+        set -euo pipefail
+        apk=$(ls apps/mobile/android/app/build/outputs/apk/*/*.apk | head -1)
+        echo "path=$apk" >> "$GITHUB_OUTPUT"
+        echo "name=$(basename "$apk")" >> "$GITHUB_OUTPUT"
+
+    - name: Upload APK artifact
+      if: github.ref_type != 'tag'
+      uses: actions/upload-artifact@v4
+      with:
+        name: tumult-android
+        path: ${{ steps.apk.outputs.path }}
+        if-no-files-found: error
+
+    - name: Attach APK to release
+      if: github.ref_type == 'tag'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        tag=${{ github.ref_name }}
+        if ! gh release view "$tag" --json tagName >/dev/null 2>&1; then
+          echo "::notice::release $tag not found; creating a draft for the packages"
+          gh release create "$tag" --draft || true
+        fi
+        gh release upload --clobber "$tag" "${{ steps.apk.outputs.path }}"
+
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      VITE_CLIENT_URI: ${{ vars.VITE_CLIENT_URI }}
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+    - name: Checkout Repository
+      uses: actions/checkout@v5
+
+    - name: Require VITE_CLIENT_URI
+      run: |
+        if [ -z "$VITE_CLIENT_URI" ]; then
+          echo "::error::Set the repository variable VITE_CLIENT_URI (see the comment at the top of mobile.yml)."
+          exit 1
+        fi
+
+    - name: Setup pnpm
+      uses: pnpm/action-setup@v6
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+        cache: 'pnpm'
+
+    - name: Install Dependencies
+      run: pnpm install --frozen-lockfile
+
+    - name: Build web (mobile)
+      run: pnpm --filter @tumult/mobile build:web
+
+    - name: Sync Capacitor iOS
+      run: pnpm --filter @tumult/mobile exec cap sync ios
+
+    - name: Install CocoaPods
+      run: |
+        cd apps/mobile/ios/App
+        pod install --repo-update
+
+    - name: Build unsigned .app
+      run: |
+        set -euo pipefail
+        cd apps/mobile/ios/App
+        xcodebuild \
+          -workspace App.xcworkspace \
+          -scheme App \
+          -configuration Release \
+          -sdk iphoneos \
+          -destination 'generic/platform=iOS' \
+          -derivedDataPath build \
+          CODE_SIGNING_ALLOWED=NO \
+          CODE_SIGNING_REQUIRED=NO \
+          CODE_SIGN_IDENTITY="" \
+          DEVELOPMENT_TEAM="" \
+          build
+
+    - name: Package unsigned IPA
+      id: ipa
+      run: |
+        set -euo pipefail
+        app_path=$(find apps/mobile/ios/App/build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+        if [ -z "$app_path" ]; then
+          echo "::error::No .app produced by xcodebuild"
+          exit 1
+        fi
+        mkdir -p apps/mobile/ios/App/build/ipa/Payload
+        cp -R "$app_path" apps/mobile/ios/App/build/ipa/Payload/
+        (cd apps/mobile/ios/App/build/ipa && zip -qry ../Tumult-unsigned.ipa Payload)
+        ipa_path="apps/mobile/ios/App/build/Tumult-unsigned.ipa"
+        echo "path=$ipa_path" >> "$GITHUB_OUTPUT"
+
+    - name: Upload IPA artifact
+      if: github.ref_type != 'tag'
+      uses: actions/upload-artifact@v4
+      with:
+        name: tumult-ios-unsigned-ipa
+        path: ${{ steps.ipa.outputs.path }}
+        if-no-files-found: error
+
+    - name: Attach IPA to release
+      if: github.ref_type == 'tag'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        tag=${{ github.ref_name }}
+        if ! gh release view "$tag" --json tagName >/dev/null 2>&1; then
+          echo "::notice::release $tag not found; creating a draft for the packages"
+          gh release create "$tag" --draft || true
+        fi
+        gh release upload --clobber "$tag" "${{ steps.ipa.outputs.path }}"
