@@ -85,17 +85,18 @@ design-tool-driven step.
 `scripts/build-ipa.sh` builds the web app, syncs Capacitor for iOS, archives
 the app (unsigned — **SideStore signs IPAs on device**, so no development
 team or distribution certificate is configured) and packages it as
-`ios/build/Tumult.ipa`.
+`ios/build/Tumult-unsigned.ipa`.
 
 ```sh
 cd apps/mobile
 bash scripts/build-ipa.sh
 ```
 
-The resulting `ios/build/Tumult.ipa` is what gets published to the GitHub
-Release and listed by the SideStore source:
+In CI (`.github/workflows/mobile.yml`, on a `v*` tag) the IPA is built the same
+way but packaged as `Tumult-unsigned.ipa` and attached to the GitHub Release.
+The SideStore source lists that asset:
 
-1. **Publish the IPA** — push a `v*` tag; `.github/workflows/ipa.yml` builds
+1. **Publish the IPA** — push a `v*` tag; `.github/workflows/mobile.yml` builds
    the IPA on a macOS runner, attaches it to the GitHub Release, and
    regenerates `source.json` (downloadURL, size, sha256) from the built IPA.
 2. **Add the source in SideStore/LiveContainer** — in SideStore, go to
@@ -106,9 +107,9 @@ Release and listed by the SideStore source:
    work, since SideStore fetches the IPA from the release URL on-device.
 3. **Regenerate the manifest after a manual build** — after running
    `build-ipa.sh` and publishing the IPA to a release, run
-   `node scripts/update-source.mjs --version <semver> --tag <tag>` to update
-   `source.json` (size/sha256/version) so it always matches the published
-   asset.
+   `node scripts/update-source.mjs --version <semver> --tag <tag> [--ipa <path>] [--assetName <name>]`
+   to update `source.json` (size/sha256/version) so it always matches the
+   published asset.
 
 `source.json` at the repo root is the SideStore/AltSource manifest. Do not
 hand-edit the size/sha256 fields — they are computed by `update-source.mjs`.

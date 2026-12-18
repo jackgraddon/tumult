@@ -10,9 +10,12 @@
  *
  * Usage:
  *   node scripts/update-source.mjs --version 1.0.0 --tag v1.0.0 [--repo owner/repo]
+ *                                  [--ipa <path>] [--assetName <name>]
  *
- * Reads the IPA at apps/mobile/ios/build/Tumult.ipa and computes its size and
- * sha256, so the manifest is never hand-edited for those values.
+ * Reads the IPA and computes its size and sha256, so the manifest is never
+ * hand-edited for those values. The IPA path and the release asset name are
+ * decoupled: the build produces one file, but the published asset is what
+ * the downloadURL points at.
  */
 import { createHash } from "node:crypto";
 import { readFileSync, statSync, writeFileSync } from "node:fs";
@@ -21,9 +24,6 @@ import { fileURLToPath } from "node:url";
 
 const mobileDir = dirname(dirname(fileURLToPath(import.meta.url)));
 const repoRoot = join(mobileDir, "..", "..");
-const ipaPath = join(mobileDir, "ios", "build", "Tumult.ipa");
-const outPath = join(repoRoot, "source.json");
-
 const args = Object.fromEntries(
     process.argv.slice(2).reduce((acc, arg, i, arr) => {
         if (arg.startsWith("--")) {
@@ -39,12 +39,18 @@ const args = Object.fromEntries(
     }, []),
 );
 
+const ipaPath = args.ipa
+    ? join(repoRoot, args.ipa)
+    : join(mobileDir, "ios", "build", "Tumult.ipa");
+const assetName = args.assetName ?? "Tumult.ipa";
+const outPath = join(repoRoot, "source.json");
+
 const version = args.version;
 const tag = args.tag ?? (version ? `v${version}` : undefined);
 const repo = args.repo ?? "jackgraddon/tumult";
 
 if (!version || !tag) {
-    console.error("usage: node scripts/update-source.mjs --version <semver> [--tag v<semver>] [--repo owner/repo]");
+    console.error("usage: node scripts/update-source.mjs --version <semver> [--tag v<semver>] [--repo owner/repo] [--ipa <path>] [--assetName <name>]");
     process.exit(1);
 }
 
@@ -52,7 +58,7 @@ const stat = statSync(ipaPath);
 const size = stat.size;
 const sha256 = createHash("sha256").update(readFileSync(ipaPath)).digest("hex");
 
-const downloadURL = `https://github.com/${repo}/releases/download/${tag}/Tumult.ipa`;
+const downloadURL = `https://github.com/${repo}/releases/download/${tag}/${assetName}`;
 const now = new Date().toISOString();
 
 const source = {

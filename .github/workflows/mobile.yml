@@ -255,3 +255,28 @@ jobs:
           gh release create "$tag" --draft || true
         fi
         gh release upload --clobber "$tag" "${{ steps.ipa.outputs.path }}"
+
+    # Regenerate the SideStore/AltSource manifest (source.json at the repo
+    # root) so the downloadURL, size and sha256 always match the IPA just
+    # published. Committed back to the branch the tag was created from (the
+    # tag is checked out detached, so stay on it and push to that branch).
+    - name: Regenerate source.json and commit it
+      if: github.ref_type == 'tag'
+      run: |
+        set -euo pipefail
+        BRANCH=$(git branch --contains HEAD --format='%(refname:short)' | grep -v '^remotes/' | head -1)
+        echo "committing source.json to $BRANCH"
+        node apps/mobile/scripts/update-source.mjs \
+          --version "${GITHUB_REF_NAME#v}" \
+          --tag "${GITHUB_REF_NAME}" \
+          --ipa "${{ steps.ipa.outputs.path }}" \
+          --assetName "$(basename "${{ steps.ipa.outputs.path }}")"
+        git config user.name "github-actions[bot]"
+        git config user.email "github-actions[bot]@users.noreply.github.com"
+        git add source.json
+        if git diff --staged --quiet; then
+          echo "source.json unchanged"
+          exit 0
+        fi
+        git commit -m "chore(mobile): update source.json for ${GITHUB_REF_NAME}"
+        git push origin HEAD:$BRANCH

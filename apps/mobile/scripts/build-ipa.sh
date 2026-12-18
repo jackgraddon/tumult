@@ -5,7 +5,7 @@
 # add a development team or distribution certificate here. The archive is
 # built with CODE_SIGNING_ALLOWED=NO and packaged as-is.
 #
-# Output: apps/mobile/ios/build/Tumult.ipa
+# Output: apps/mobile/ios/build/Tumult-unsigned.ipa
 #
 # Requires: Xcode (with the iOS platform), CocoaPods (`pod`), Node 22+, pnpm,
 # and VITE_CLIENT_URI in the repo-root env (see .env.example).
@@ -18,7 +18,7 @@ BUILD_DIR="$IOS_DIR/build"
 SCHEME="App"
 WORKSPACE="$IOS_DIR/App/App.xcworkspace"
 ARCHIVE="$BUILD_DIR/Tumult.xcarchive"
-IPA="$BUILD_DIR/Tumult.ipa"
+IPA="$BUILD_DIR/Tumult-unsigned.ipa"
 
 echo "==> Building web (VITE_MOBILE=1)"
 cd "$REPO_ROOT"
@@ -43,6 +43,7 @@ xcodebuild \
 
 echo "==> Packaging IPA"
 rm -rf "$BUILD_DIR/Payload"
+rm -f "$IPA"
 mkdir -p "$BUILD_DIR/Payload"
 # The Xcode project names the app "App"; SideStore reads the bundle from
 # Info.plist, but the payload dir is conventionally named after the app, so
