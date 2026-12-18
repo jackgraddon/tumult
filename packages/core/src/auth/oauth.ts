@@ -84,7 +84,7 @@ function isLoopbackHost(hostname: string): boolean {
 }
 
 export interface AuthNavigator {
-    redirect(url: string): void;
+    redirect(url: string): void | Promise<void>;
 }
 
 const browserNavigator: AuthNavigator = {
@@ -156,7 +156,7 @@ export class OAuthLogin {
         // never reaches server logs or Referer headers.
         const url = await auth.generateAuthorizationCodeGrantUrl(state, this.metadata.redirectUri, "fragment");
 
-        this.navigator.redirect(url);
+        await this.navigator.redirect(url);
     }
 
     /**

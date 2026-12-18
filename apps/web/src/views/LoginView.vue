@@ -12,9 +12,11 @@ async function submit(): Promise<void> {
     error.value = null;
     busy.value = true;
     try {
-        // On success this navigates to the identity provider and never returns,
-        // so `busy` is only ever cleared on the failure path.
+        // On web this navigates to the identity provider and never returns.
+        // On mobile iOS it opens an in-app browser sheet and returns; if the
+        // user dismisses it without completing sign-in, clear busy so they can retry.
         await chat.login({ homeserverUrl: homeserverUrl.value });
+        busy.value = false;
     } catch (cause) {
         error.value = reportError(cause, "Couldn't start signing in", { verbatimOwn: true });
         busy.value = false;
