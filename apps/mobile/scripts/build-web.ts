@@ -12,8 +12,16 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const appRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const webRoot = join(appRoot, "..", "web");
 const repoRoot = join(appRoot, "..", "..");
+
+for (const pkg of ["@tumult/core", "@tumult/theme"]) {
+    const dep = spawnSync("pnpm", ["--filter", pkg, "build"], {
+        cwd: repoRoot,
+        stdio: "inherit",
+        env: process.env,
+    });
+    if (dep.status !== 0) process.exit(dep.status ?? 1);
+}
 
 const res = spawnSync(
     "pnpm",

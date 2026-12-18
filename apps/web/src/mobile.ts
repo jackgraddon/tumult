@@ -7,7 +7,7 @@
  */
 import type { Router } from "vue-router";
 
-function getAppLinkHost(clientUri: string | undefined = (import.meta as any).env?.VITE_CLIENT_URI): string | null {
+function getAppLinkHost(clientUri: string | undefined = (import.meta.env as { VITE_CLIENT_URI?: string }).VITE_CLIENT_URI): string | null {
     if (!clientUri) return null;
     try {
         const parsed = new URL(clientUri);

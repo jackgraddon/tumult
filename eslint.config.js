@@ -25,6 +25,11 @@ export default tseslint.config(
             "apps/desktop/web/**",
             "apps/desktop/web-fake/**",
             "apps/desktop/release/**",
+            // Capacitor-copied/generated mobile web build output.
+            "apps/mobile/www/**",
+            "apps/mobile/android/app/src/main/assets/public/**",
+            "apps/mobile/android/app/build/**",
+            "apps/mobile/ios/App/App/public/**",
             // The pinned third-party release bundle the desktop smoke test
             // installs verbatim; it is generated code, checked by its hash.
             "apps/desktop/smoke/fixtures/**",

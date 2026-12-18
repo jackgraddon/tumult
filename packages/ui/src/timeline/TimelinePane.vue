@@ -70,8 +70,11 @@ async function onJumpEvent(event: Event): Promise<void> {
     }
     focusRequest.value = { id: detail.eventId, nonce: ++focusNonce };
 }
-window.addEventListener("tumult:jump-to-event", onJumpEvent as EventListener);
-onScopeDispose(() => window.removeEventListener("tumult:jump-to-event", onJumpEvent as EventListener));
+const onJumpEventListener = (event: Event): void => {
+    void onJumpEvent(event);
+};
+window.addEventListener("tumult:jump-to-event", onJumpEventListener);
+onScopeDispose(() => window.removeEventListener("tumult:jump-to-event", onJumpEventListener));
 </script>
 
 <template>
