@@ -79,6 +79,9 @@ importers:
       '@capacitor/app':
         specifier: ^7.1.0
         version: 7.1.2(@capacitor/core@7.6.11)
+      '@capacitor/browser':
+        specifier: ^7.0.4
+        version: 7.0.5(@capacitor/core@7.6.11)
       '@capacitor/core':
         specifier: ^7.4.3
         version: 7.6.11
@@ -98,6 +101,9 @@ importers:
       '@capacitor/app':
         specifier: ^7.1.2
         version: 7.1.2(@capacitor/core@7.6.11)
+      '@capacitor/browser':
+        specifier: ^7.0.4
+        version: 7.0.5(@capacitor/core@7.6.11)
       '@matrix-org/matrix-sdk-crypto-wasm':
         specifier: 18.9.0
         version: 18.9.0
@@ -264,6 +270,11 @@ packages:
 
   '@capacitor/app@7.1.2':
     resolution: {integrity: sha512-d4I/oF/PRu4megL7/IGKYfe5j7yzSON1FRFgq6kH+m5kH6g7V+wyjHRLauCzGNjdRx4S+nWOumINds0qcRBtKg==}
+    peerDependencies:
+      '@capacitor/core': '>=7.0.0'
+
+  '@capacitor/browser@7.0.5':
+    resolution: {integrity: sha512-YF/kC1m1e6c81X/agtAnYItVlqiQ/nXLG+Q3QXNDuiMoRynqa3Guu8ZaV9kWvqQcHoE2w18xz7WGpPOuh+R1fA==}
     peerDependencies:
       '@capacitor/core': '>=7.0.0'
 
@@ -3082,6 +3093,10 @@ snapshots:
       '@capacitor/core': 7.6.11
 
   '@capacitor/app@7.1.2(@capacitor/core@7.6.11)':
+    dependencies:
+      '@capacitor/core': 7.6.11
+
+  '@capacitor/browser@7.0.5(@capacitor/core@7.6.11)':
     dependencies:
       '@capacitor/core': 7.6.11
 

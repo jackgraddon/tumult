@@ -7,7 +7,7 @@
  */
 import type { Router } from "vue-router";
 
-function getAppLinkHost(clientUri: string | undefined = (import.meta as any).env?.VITE_CLIENT_URI): string | null {
+function getAppLinkHost(clientUri: string | undefined = (import.meta.env as { VITE_CLIENT_URI?: string }).VITE_CLIENT_URI): string | null {
     if (!clientUri) return null;
     try {
         const parsed = new URL(clientUri);
@@ -79,21 +79,30 @@ export function setupMobileDeepLinks(router: Router): void {
 
     void import("@capacitor/app")
         .then(({ App }) => {
+            const handleUrl = (url: string): void => {
+                const appPath = normalizeToAppPath(url);
+                if (!appPath) return;
+                // If login used the in-app browser sheet (iOS), close it before
+                // completing the callback in the WebView.
+                if (appPath.startsWith("/auth/callback")) {
+                    void import("@capacitor/browser")
+                        .then(({ Browser }) => Browser.close())
+                        .catch(() => undefined);
+                }
+                void router.replace(appPath);
+            };
+
             // Cold start: app opened via URL
             void App.getLaunchUrl()
                 .then((res: { url?: string } | undefined) => {
-                    if (!res?.url) return;
-                    const appPath = normalizeToAppPath(res.url);
-                    if (appPath) void router.replace(appPath);
+                    if (res?.url) handleUrl(res.url);
                 })
                 .catch(() => {
                     // ignore
                 });
 
             App.addListener("appUrlOpen", (event: { url: string }) => {
-                const appPath = normalizeToAppPath(event.url);
-                if (!appPath) return;
-                void router.replace(appPath);
+                handleUrl(event.url);
             });
 
             // Android hardware/system back button: let the app consume it first.

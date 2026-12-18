@@ -208,7 +208,7 @@ async function set(patch: Partial<DesktopSettings>): Promise<void> {
 .tumult-desktop-setting-title {
     color: var(--text-primary);
     font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
+    font-weight: var(--weight-semibold);
 }
 .tumult-desktop-toggle {
     flex: 0 0 auto;

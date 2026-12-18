@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@capacitor/app": "^7.1.2",
+    "@capacitor/browser": "^7.0.4",
     "@matrix-org/matrix-sdk-crypto-wasm": "18.9.0",
     "@tumult/core": "workspace:*",
     "@tumult/theme": "workspace:*",

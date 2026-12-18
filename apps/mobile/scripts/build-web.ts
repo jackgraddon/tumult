@@ -12,7 +12,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const appRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const webRoot = join(appRoot, "..", "web");
 const repoRoot = join(appRoot, "..", "..");
 
 function run(cmd: string, args: string[]) {

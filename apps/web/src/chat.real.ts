@@ -52,14 +52,28 @@ const desktop = import.meta.env.VITE_DESKTOP === "1";
 
 /**
  * The mobile build (`VITE_MOBILE=1`, built by `apps/mobile`) runs inside a
- * Capacitor WebView. It uses an HTTPS App Link redirect on the client URI host
- * so no homeserver/MAS configuration is required (custom schemes are not
- * reliably approved by default). Android catches the verified link and forwards
- * it to the app; `mobile.ts` routes it to the SPA's `/auth/callback` handler.
+ * Capacitor WebView.
+ *
+ * Android uses an HTTPS App Link redirect on the client URI host so no
+ * homeserver/MAS configuration is required. Android catches the verified link
+ * and forwards it to the app; `mobile.ts` routes it to `/auth/callback`.
+ *
+ * iOS uses a custom-scheme redirect (`tumult://auth/callback`) and opens the
+ * authorization URL in an in-app SFSafariViewController sheet (Capacitor
+ * Browser). iOS does not reliably remap arbitrary https URLs to the app without
+ * associated-domains entitlement, and jumping to Safari breaks the flow.
  */
 const mobile = import.meta.env.VITE_MOBILE === "1";
 
+function mobilePlatform(): "ios" | "android" | "web" {
+    const cap = (globalThis as unknown as { Capacitor?: { getPlatform?: () => string } }).Capacitor;
+    const p = cap?.getPlatform?.();
+    if (p === "ios" || p === "android") return p;
+    return "web";
+}
+
 function mobileRedirectUri(clientUri: string): string {
+    if (mobilePlatform() === "ios") return "tumult://auth/callback";
     const u = new URL(clientUri);
     if (u.protocol !== "https:") {
         throw new Error("VITE_CLIENT_URI must be https for mobile App Link redirects.");
@@ -79,7 +93,8 @@ const redirectUri = desktop
  * a loopback redirect for a `native` client. So the application type follows
  * from how this instance is actually served: https deployment registers as
  * `web`, local dev registers as `native`. The desktop is `native` by definition.
- * Mobile uses an HTTPS App Link redirect and registers as `native`.
+ * Mobile uses an HTTPS App Link (Android) or custom scheme (iOS) redirect and
+ * registers as `native`.
  */
 const applicationType = mobile || desktop || window.location.protocol !== "https:" ? "native" : "web";
 
@@ -97,6 +112,7 @@ export function createChat(): ChatClient {
                 "(MAS rejects http and rejects localhost). See .env.example at the repo root.",
         );
     }
+    const iosMobile = mobile && mobilePlatform() === "ios";
     return createChatClient({
         // Classic /sync by default. A warm refresh with sliding sync has to
         // re-pull the whole window from scratch (the SDK keeps its window
@@ -120,6 +136,16 @@ export function createChat(): ChatClient {
             ? {
                   createE2EEWorker: async (): Promise<Worker> =>
                       new (await import("livekit-client/e2ee-worker?worker&inline")).default(),
+              }
+            : {}),
+        ...(iosMobile
+            ? {
+                  navigator: {
+                      redirect: async (url: string): Promise<void> => {
+                          const { Browser } = await import("@capacitor/browser");
+                          await Browser.open({ url });
+                      },
+                  },
               }
             : {}),
         clientMetadata: {
