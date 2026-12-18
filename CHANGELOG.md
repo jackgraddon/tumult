@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.4.16](https://github.com/jackgraddon/tumult/compare/v0.4.15...v0.4.16) (2026-12-18)
+
+
+### Bug Fixes
+
+* **ci:** fix mobile build workflow and lint failures ([3caa34a](https://github.com/jackgraddon/tumult/commit/3caa34a3945281884f8332bbd56f5acd4c1dff43))
+* **ui:** use defined font-weight token in desktop settings ([be8ffbc](https://github.com/jackgraddon/tumult/commit/be8ffbcd8b2a6d9370b8cf48d97db8c61dceeca0))
+
 ### [0.4.15](https://github.com/jackgraddon/tumult/compare/v0.4.14...v0.4.15) (2026-12-18)
 
 
