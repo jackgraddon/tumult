@@ -499,6 +499,19 @@ interface NotificationState {
 	permission: NotificationPermission$1;
 	supported: boolean;
 }
+interface NotificationPreferences {
+	enabled: boolean;
+	/** Only notify for mentions/highlights. */
+	mentionsOnly: boolean;
+	/** Include message preview text. */
+	showPreview: boolean;
+	/** Suppress notifications while the app window is focused. */
+	suppressWhenFocused: boolean;
+	/** Suppress notifications for the room currently being viewed. */
+	suppressActiveRoom: boolean;
+	/** Room currently viewed by the user (used with suppressActiveRoom). */
+	activeRoomId?: string | null;
+}
 /** One thread in a room, as the UI needs it. */
 export interface ThreadSummary {
 	rootEventId: string;
@@ -1041,6 +1054,8 @@ export interface ChatClient {
 	 * when the Notification API is unsupported.
 	 */
 	requestNotificationPermission(): Promise<NotificationPermission$1>;
+	/** Configure desktop/browser notification behavior. */
+	setNotificationPreferences(prefs: NotificationPreferences): void;
 	/**
 	 * Thread list for a room. Same `Subscribable` per roomId on repeat calls.
 	 */
