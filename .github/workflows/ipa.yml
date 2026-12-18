@@ -37,11 +37,11 @@ jobs:
 
     # VITE_CLIENT_URI is a build-time env var the mobile web build requires
     # (see apps/mobile/README.md). It is NOT a secret — the value is the public
-    # https origin of the web app — but it lives in repo secrets so CI and
-    # local builds cannot drift.
+    # https origin of the web app — so it falls back to the production origin.
+    # Set the VITE_CLIENT_URI repo secret to override it (e.g. a staging origin).
     - name: Build the IPA (unsigned; SideStore signs on device)
       env:
-        VITE_CLIENT_URI: ${{ secrets.VITE_CLIENT_URI }}
+        VITE_CLIENT_URI: ${{ secrets.VITE_CLIENT_URI || 'https://tumult.jackg.cc' }}
       run: bash apps/mobile/scripts/build-ipa.sh
 
     - name: Upload IPA as build artifact
