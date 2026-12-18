@@ -1,0 +1,89 @@
+name: Build IPA (SideStore)
+
+on:
+  push:
+    tags:
+      # Fires whenever a version tag (e.g. v1.0.0) is pushed to the repo.
+      - 'v*'
+  # Manual dry-run against any ref (e.g. main) — useful for validating the
+  # pipeline before cutting a release.
+  workflow_dispatch:
+
+permissions:
+  contents: write # needed to create/update the GitHub Release
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 40
+
+    steps:
+    - name: Checkout Repository
+      uses: actions/checkout@v5
+
+    # pnpm/action-setup reads `packageManager` (pnpm@11.13.1) from package.json
+    # so CI uses the exact pinned pnpm — same as ci.yml.
+    - name: Setup pnpm
+      uses: pnpm/action-setup@v6
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '22'   # package.json engines: node >=22
+        cache: 'pnpm'
+
+    - name: Install Dependencies
+      run: pnpm install --frozen-lockfile
+
+    # VITE_CLIENT_URI is a build-time env var the mobile web build requires
+    # (see apps/mobile/README.md). It is NOT a secret — the value is the public
+    # https origin of the web app — but it lives in repo secrets so CI and
+    # local builds cannot drift.
+    - name: Build the IPA (unsigned; SideStore signs on device)
+      env:
+        VITE_CLIENT_URI: ${{ secrets.VITE_CLIENT_URI }}
+      run: bash apps/mobile/scripts/build-ipa.sh
+
+    - name: Upload IPA as build artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: Tumult.ipa
+        path: apps/mobile/ios/build/Tumult.ipa
+        retention-days: 30
+
+    # Create (or update) the GitHub Release for the tag and attach the IPA.
+    # Using the `gh` CLI (preinstalled on runners) rather than a third-party
+    # release action, consistent with the rest of this repo's workflows.
+    - name: Publish the IPA to the GitHub Release
+      # Only on a tag push — on a manual dispatch there is no tag to release.
+      if: startsWith(github.ref, 'refs/tags/')
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+          gh release upload "${GITHUB_REF_NAME}" apps/mobile/ios/build/Tumult.ipa --clobber
+        else
+          gh release create "${GITHUB_REF_NAME}" apps/mobile/ios/build/Tumult.ipa --generate-notes
+        fi
+
+    # Regenerate the SideStore source manifest so the downloadURL, size and
+    # sha256 always match the asset just published. Committed back to main.
+    # (On a tag push the checkout is detached at the tag, so switch to main
+    # before committing; the IPA in apps/mobile/ios/build is untracked and
+    # survives the checkout.)
+    - name: Regenerate source.json and commit it
+      # Only on a tag push — the version/tag come from the tag name.
+      if: startsWith(github.ref, 'refs/tags/')
+      run: |
+        git fetch origin main
+        git checkout main
+        node apps/mobile/scripts/update-source.mjs --version "${GITHUB_REF_NAME#v}" --tag "${GITHUB_REF_NAME}"
+        git config user.name "github-actions[bot]"
+        git config user.email "github-actions[bot]@users.noreply.github.com"
+        git add source.json
+        if git diff --staged --quiet; then
+          echo "source.json unchanged"
+          exit 0
+        fi
+        git commit -m "chore(mobile): update source.json for ${GITHUB_REF_NAME}"
+        git push origin main

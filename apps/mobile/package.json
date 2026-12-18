@@ -10,7 +10,9 @@
     "sync:android": "cap sync android",
     "open:android": "cap open android",
     "android": "node scripts/android.ts",
-    "cap": "cap"
+    "cap": "cap",
+    "build:ipa": "bash scripts/build-ipa.sh",
+    "update:source": "node scripts/update-source.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.4.3",

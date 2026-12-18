@@ -42,6 +42,15 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
+    // Rename the output APKs: the default `app-debug.apk`/`app-release.apk`
+    // names carry no project identity. The release build ships as `Tumult.apk`;
+    // debug builds ship as `Tumult-debug.apk` (kept distinct so a debug and a
+    // release build can live side by side).
+    applicationVariants.all { variant ->
+        variant.outputs.all { output ->
+            output.outputFileName = variant.buildType.name == "release" ? "Tumult.apk" : "Tumult-debug.apk"
+        }
+    }
 }
 
 repositories {
