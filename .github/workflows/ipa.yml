@@ -67,16 +67,15 @@ jobs:
         fi
 
     # Regenerate the SideStore source manifest so the downloadURL, size and
-    # sha256 always match the asset just published. Committed back to main.
-    # (On a tag push the checkout is detached at the tag, so switch to main
-    # before committing; the IPA in apps/mobile/ios/build is untracked and
-    # survives the checkout.)
+    # sha256 always match the asset just published. Committed back to the
+    # branch the tag was created from (the tag is checked out detached, so
+    # stay on it and push to that branch — the mobile files only exist there).
     - name: Regenerate source.json and commit it
       # Only on a tag push — the version/tag come from the tag name.
       if: startsWith(github.ref, 'refs/tags/')
       run: |
-        git fetch origin main
-        git checkout main
+        BRANCH=$(git branch --contains HEAD | grep -v '^remotes/' | head -1)
+        echo "committing source.json to $BRANCH"
         node apps/mobile/scripts/update-source.mjs --version "${GITHUB_REF_NAME#v}" --tag "${GITHUB_REF_NAME}"
         git config user.name "github-actions[bot]"
         git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -86,4 +85,4 @@ jobs:
           exit 0
         fi
         git commit -m "chore(mobile): update source.json for ${GITHUB_REF_NAME}"
-        git push origin main
+        git push origin HEAD:$BRANCH
