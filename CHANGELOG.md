@@ -2,6 +2,35 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.5.1](https://github.com/jackgraddon/tumult/compare/v0.5.0...v0.5.1) (2026-12-19)
+
+
+### Features
+
+* **mobile:** Android local notifications via @capacitor/local-notifications ([d48ef8c](https://github.com/jackgraddon/tumult/commit/d48ef8c77f8fefdb4d9f93573aeabae96f992ec4))
+* **mobile:** consolidate IPA CI into mobile.yml ([723e8d7](https://github.com/jackgraddon/tumult/commit/723e8d7a5a3371952a0b3c3ab15d8bbc30871bbd))
+
+
+### Bug Fixes
+
+* **mobile:** downgrade @capacitor/local-notifications to ^7.0.7 ([883afb7](https://github.com/jackgraddon/tumult/commit/883afb7e2be952b7774fbeecfa4034500470e431))
+* **mobile:** use refname format for branch lookup in IPA workflow ([83ef6a4](https://github.com/jackgraddon/tumult/commit/83ef6a4e3f691bb38970b1367cf2a03222e767dc))
+
+### [0.4.16](https://github.com/jackgraddon/tumult/compare/v0.4.15...v0.4.16) (2026-12-18)
+
+
+### Bug Fixes
+
+* **ci:** fix mobile build workflow and lint failures ([3caa34a](https://github.com/jackgraddon/tumult/commit/3caa34a3945281884f8332bbd56f5acd4c1dff43))
+* **ui:** use defined font-weight token in desktop settings ([be8ffbc](https://github.com/jackgraddon/tumult/commit/be8ffbcd8b2a6d9370b8cf48d97db8c61dceeca0))
+
+### [0.4.15](https://github.com/jackgraddon/tumult/compare/v0.4.14...v0.4.15) (2026-12-18)
+
+
+### Bug Fixes
+
+* **mobile-ios:** complete OAuth in embedded Safari sheet ([c3ca336](https://github.com/jackgraddon/tumult/commit/c3ca33662b7ad01d25428e927d9f9081c278ffa2))
+
 ### [0.4.16](https://github.com/jackgraddon/tumult/compare/v0.4.15...v0.4.16) (2026-12-18)
 
 
