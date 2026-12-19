@@ -5,6 +5,44 @@ import { Observable } from "../observable.ts";
 
 const PREFS_KEY = "tumult.notificationPrefs";
 
+/**
+ * The Capacitor LocalNotifications plugin is only available inside the
+ * Capacitor runtime (the Android/iOS app). It is imported dynamically so the
+ * web bundle never pulls it in when it is not needed.
+ */
+type LocalNotificationsModule = typeof import("@capacitor/local-notifications");
+let localNotificationsPromise: Promise<LocalNotificationsModule | null> | null = null;
+
+function getLocalNotifications(): Promise<LocalNotificationsModule | null> {
+    if (typeof window === "undefined") return Promise.resolve(null);
+    const cap = (window as unknown as { Capacitor?: { getPlatform?: () => string } }).Capacitor;
+    if (!cap?.getPlatform?.()) return Promise.resolve(null);
+    if (!localNotificationsPromise) {
+        localNotificationsPromise = import("@capacitor/local-notifications")
+            .then((mod) => mod)
+            .catch(() => null);
+    }
+    return localNotificationsPromise;
+}
+
+/** Map the plugin's permission state to the Web Notification permission shape. */
+function mapDisplayPermission(display: string | undefined): NotificationPermission {
+    if (display === "granted") return "granted";
+    if (display === "denied") return "denied";
+    return "default";
+}
+
+/** A monotonic id for local notifications (Android requires a 32-bit int). */
+let notificationId = 0;
+function nextNotificationId(): number {
+    notificationId = (notificationId + 1) % 2147483647;
+    if (notificationId === 0) notificationId = 1;
+    return notificationId;
+}
+
+/** The notification channel used by the Android app. */
+const NOTIFICATION_CHANNEL_ID = "tumult";
+
 function readPrefs(): NotificationPreferences {
     try {
         const raw = globalThis.localStorage?.getItem(PREFS_KEY);
@@ -62,12 +100,69 @@ export class NotificationTracker {
         // at construction time (the room list is empty before the first sync).
         this.onSync = () => this.attachAll();
         this.matrix.on(ClientEvent.Sync, this.onSync);
+        this.setupCapacitorNotifications();
         // Ask for permission as soon as the tracker exists if it has never
         // been asked before. Browsers may defer to the first user gesture,
-        // but we should not wait for the UI to make the call.
-        if (this.state.get().permission === "default") {
+        // but we should not wait for the UI to make the call. The Capacitor
+        // path requests permission from setupCapacitorNotifications, so only
+        // auto-request here for the Web Notifications API.
+        if (this.isWebNotificationSupported() && this.state.get().permission === "default") {
             void this.requestPermission().catch(() => undefined);
         }
+    }
+
+    /**
+     * Initialize the Capacitor LocalNotifications plugin (Android/iOS):
+     * create the notification channel, register the action listener, and
+     * sync the permission state. No-op outside Capacitor.
+     */
+    private setupCapacitorNotifications(): void {
+        void getLocalNotifications().then(async (mod) => {
+            if (!mod) return;
+            try {
+                const { LocalNotifications } = mod;
+                // Create the channel (Android) — a no-op on iOS.
+                await LocalNotifications.createChannel({
+                    id: NOTIFICATION_CHANNEL_ID,
+                    name: "Tumult",
+                    description: "New messages in Tumult",
+                    importance: 3,
+                    vibration: true,
+                });
+                // Register the action listener so notification taps dispatch
+                // the same event the web path uses.
+                await LocalNotifications.addListener(
+                    "localNotificationActionPerformed",
+                    (action) => {
+                        const extra = (action?.notification?.extra ?? action?.notification) as {
+                            roomId?: string;
+                            eventId?: string;
+                        } | undefined;
+                        const roomId = extra?.roomId;
+                        if (!roomId) return;
+                        try {
+                            globalThis.dispatchEvent(
+                                new CustomEvent("tumult:notification-click", {
+                                    detail: { roomId, eventId: extra?.eventId },
+                                }),
+                            );
+                        } catch {
+                            // ignore
+                        }
+                    },
+                );
+                // Sync the permission state from the plugin.
+                const perms = await LocalNotifications.checkPermissions();
+                const permission = mapDisplayPermission(perms?.display);
+                this.state.set({ permission, supported: true });
+                // Ask for permission if it is still undetermined.
+                if (permission === "default") {
+                    void this.requestPermission().catch(() => undefined);
+                }
+            } catch {
+                // Capacitor not fully ready — the web path still works.
+            }
+        });
     }
 
     public get snapshot(): NotificationState {
@@ -88,7 +183,17 @@ export class NotificationTracker {
     }
 
     public async requestPermission(): Promise<NotificationPermission> {
-        if (!this.isSupported()) return "denied";
+        // Capacitor (Android/iOS): the Web Notifications API is unavailable, so
+        // use the LocalNotifications plugin instead.
+        if (!this.isWebNotificationSupported()) {
+            const mod = await getLocalNotifications();
+            if (!mod) return "denied";
+            const { LocalNotifications } = mod;
+            const perms = await LocalNotifications.requestPermissions();
+            const permission = mapDisplayPermission(perms?.display);
+            this.state.set({ permission, supported: true });
+            return permission;
+        }
         const permission = await Notification.requestPermission();
         this.state.set({ permission, supported: true });
         return permission;
@@ -102,12 +207,27 @@ export class NotificationTracker {
         this.roomDetachFns.clear();
     }
 
-    private isSupported(): boolean {
+    private isWebNotificationSupported(): boolean {
         return typeof Notification !== "undefined";
     }
 
+    private isSupported(): boolean {
+        // Either the Web Notifications API or the Capacitor LocalNotifications
+        // plugin can deliver notifications.
+        return this.isWebNotificationSupported() || Boolean(this.getCapacitor());
+    }
+
+    private getCapacitor(): { getPlatform?: () => string } | undefined {
+        if (typeof window === "undefined") return undefined;
+        return (window as unknown as { Capacitor?: { getPlatform?: () => string } }).Capacitor;
+    }
+
     private getPermission(): NotificationPermission {
-        return this.isSupported() ? Notification.permission : "denied";
+        if (this.isWebNotificationSupported()) return Notification.permission;
+        if (!this.getCapacitor()) return "denied";
+        // The Capacitor permission is resolved asynchronously in
+        // setupCapacitorNotifications; until then, report "default".
+        return "default";
     }
 
     private setupWindowListeners(): void {
@@ -177,7 +297,17 @@ export class NotificationTracker {
         const title = roomName;
         const messageText = this.prefs.showPreview ? body : "New message";
         const text = senderName !== roomName ? `${senderName}: ${messageText}` : messageText;
+        const eventId = event.getId() ?? undefined;
 
+        if (this.isWebNotificationSupported()) {
+            this.notifyWeb(room, title, text, eventId);
+            return;
+        }
+        this.notifyCapacitor(room, title, text, eventId);
+    }
+
+    /** Desktop/browser path: the Web Notifications API. */
+    private notifyWeb(room: Room, title: string, text: string, eventId: string | undefined): void {
         try {
             const notification = new Notification(title, {
                 body: text,
@@ -192,7 +322,7 @@ export class NotificationTracker {
                 try {
                     globalThis.dispatchEvent(
                         new CustomEvent("tumult:notification-click", {
-                            detail: { roomId: room.roomId, eventId: event.getId() ?? undefined },
+                            detail: { roomId: room.roomId, eventId },
                         }),
                     );
                 } catch {
@@ -203,5 +333,34 @@ export class NotificationTracker {
             // Notification construction can throw in some environments
             // (e.g. missing permission, unsupported platform). Silently skip.
         }
+    }
+
+    /**
+     * Capacitor path (Android/iOS): the Web Notifications API is unavailable,
+     * so show the notification through the LocalNotifications plugin. The
+     * room id rides along in `extra` so the action listener can dispatch the
+     * same click event.
+     */
+    private notifyCapacitor(room: Room, title: string, text: string, eventId: string | undefined): void {
+        void getLocalNotifications().then(async (mod) => {
+            if (!mod) return;
+            try {
+                const { LocalNotifications } = mod;
+                await LocalNotifications.schedule({
+                    notifications: [
+                        {
+                            id: nextNotificationId(),
+                            title,
+                            body: text,
+                            channelId: NOTIFICATION_CHANNEL_ID,
+                            extra: { roomId: room.roomId, eventId },
+                        },
+                    ],
+                });
+            } catch {
+                // Best-effort: a denied permission or an unavailable plugin
+                // must not break the app.
+            }
+        });
     }
 }

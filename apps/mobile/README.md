@@ -115,5 +115,6 @@ The SideStore source lists that asset:
 hand-edit the size/sha256 fields — they are computed by `update-source.mjs`.
 
 ## Notes
-- This is Milestone A scaffolding: “runs, logs in, can chat” is the goal; polish and notifications are follow-ups.
+- This is Milestone A scaffolding: “runs, logs in, can chat” is the goal; polish is a follow-up.
 - Crypto/WASM + IndexedDB behavior on WebView must be validated on real devices.
+- **Notifications (Android):** the Web Notifications API is not available in Android WebView, so notifications use the `@capacitor/local-notifications` plugin (native local notifications — no external servers). The web app's `NotificationTracker` wraps the Web API where it works (desktop/browser) and falls back to the plugin on Android. Notification taps dispatch the same `tumult:notification-click` event, so the existing room-navigation handler works on both paths. iOS still cannot deliver notifications (APNs are paywalled); the plugin is installed and synced for iOS but is not wired up there.

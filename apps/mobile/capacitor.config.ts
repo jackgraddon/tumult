@@ -5,6 +5,12 @@ const config: CapacitorConfig = {
     appName: "Tumult",
     webDir: "www",
     bundledWebRuntime: false,
+    plugins: {
+        LocalNotifications: {
+            // Small icon shown in the status bar (drawable in the app resources).
+            smallIcon: "ic_stat_icon",
+        },
+    },
 };
 
 export default config;
