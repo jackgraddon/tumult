@@ -13,21 +13,21 @@
       "subtitle": "Open-source chat",
       "localizedDescription": "Tumult is an open-source, Matrix-based chat client for iOS and Android.\n\nFeatures:\n• End-to-end encrypted chat over Matrix\n• Rooms, timeline and presence\n• Voice and screen sharing\n\nBuilds are published from the official GitHub releases.",
       "category": "productivity",
-      "version": "0.5.0",
-      "versionDate": "2026-12-18T23:06:52.095Z",
-      "versionDescription": "Tumult 0.5.0",
-      "downloadURL": "https://github.com/jackgraddon/tumult/releases/download/v0.5.0/Tumult.ipa",
-      "size": 10565151,
+      "version": "0.5.1",
+      "versionDate": "2026-12-19T04:47:14.686Z",
+      "versionDescription": "Tumult 0.5.1",
+      "downloadURL": "https://github.com/jackgraddon/tumult/releases/download/v0.5.1/Tumult-unsigned.ipa",
+      "size": 7838823,
       "minOSVersion": "15.0",
       "versions": [
         {
-          "version": "0.5.0",
+          "version": "0.5.1",
           "buildVersion": "1",
-          "date": "2026-12-18T23:06:52.095Z",
-          "localizedDescription": "Tumult 0.5.0",
-          "downloadURL": "https://github.com/jackgraddon/tumult/releases/download/v0.5.0/Tumult.ipa",
-          "size": 10565151,
-          "sha256": "7b2741319d0d7e0f279c8528c9198cc66a254f7b9fbc8455468c635b60d4845a",
+          "date": "2026-12-19T04:47:14.686Z",
+          "localizedDescription": "Tumult 0.5.1",
+          "downloadURL": "https://github.com/jackgraddon/tumult/releases/download/v0.5.1/Tumult-unsigned.ipa",
+          "size": 7838823,
+          "sha256": "2b0eab3b058b75c5fa267081a7cc607e34fd63b04a886f2236f03cd6840d69f2",
           "minOSVersion": "15.0"
         }
       ]
