@@ -53,6 +53,10 @@ jobs:
     steps:
     - name: Checkout Repository
       uses: actions/checkout@v5
+      with:
+        # Full history so the source.json step can find the branch the tag
+        # was created from (the checkout is a detached HEAD at the tag).
+        fetch-depth: 0
 
     - name: Require VITE_CLIENT_URI
       run: |
@@ -172,6 +176,10 @@ jobs:
     steps:
     - name: Checkout Repository
       uses: actions/checkout@v5
+      with:
+        # Full history so the source.json step can find the branch the tag
+        # was created from (the checkout is a detached HEAD at the tag).
+        fetch-depth: 0
 
     - name: Require VITE_CLIENT_URI
       run: |
@@ -264,7 +272,15 @@ jobs:
       if: github.ref_type == 'tag'
       run: |
         set -euo pipefail
-        BRANCH=$(git branch --contains HEAD --format='%(refname:short)' | grep -v '^remotes/' | head -1)
+        # The tag is checked out as a detached HEAD, so `git branch --contains HEAD`
+        # finds nothing. Resolve the tag's commit and find the remote branch that
+        # contains it instead.
+        TAG_COMMIT=$(git rev-parse "${GITHUB_REF_NAME}^{commit}")
+        BRANCH=$(git branch -r --contains "$TAG_COMMIT" --format='%(refname:short)' | grep -v 'HEAD' | head -1 | sed 's|^origin/||')
+        if [ -z "$BRANCH" ]; then
+          echo "::error::Could not find the branch containing ${GITHUB_REF_NAME}"
+          exit 1
+        fi
         echo "committing source.json to $BRANCH"
         node apps/mobile/scripts/update-source.mjs \
           --version "${GITHUB_REF_NAME#v}" \
