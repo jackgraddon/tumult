@@ -89,8 +89,8 @@ importers:
         specifier: ^7.6.11
         version: 7.6.11(@capacitor/core@7.6.11)
       '@capacitor/local-notifications':
-        specifier: ^9.0.0
-        version: 9.0.0(@capacitor/core@7.6.11)
+        specifier: ^7.0.7
+        version: 7.0.7(@capacitor/core@7.6.11)
     devDependencies:
       '@capacitor/cli':
         specifier: ^7.4.3
@@ -148,8 +148,8 @@ importers:
   packages/core:
     dependencies:
       '@capacitor/local-notifications':
-        specifier: ^9.0.0
-        version: 9.0.0(@capacitor/core@9.2.0)
+        specifier: ^7.0.7
+        version: 7.0.7(@capacitor/core@9.2.0)
       livekit-client:
         specifier: ^2.23.0
         version: 2.23.0(@types/dom-mediacapture-record@1.0.22)
@@ -300,10 +300,10 @@ packages:
     peerDependencies:
       '@capacitor/core': ^7.6.0
 
-  '@capacitor/local-notifications@9.0.0':
-    resolution: {integrity: sha512-yWewzHPjC/RK6Uw/plFL94p5mUCS9is3SdEhBXnqBnq7VPyzzTq+IhUR28iFeEWNpQFMuvuN0rQF4WKBuMTeNw==}
+  '@capacitor/local-notifications@7.0.7':
+    resolution: {integrity: sha512-3qSpa8PpVMONHqBOaJ4RbA/lB5vOdEngtep0myGmP3S56gShPScDCotbw7dwmQy3NCdY4Up9nH3ySrGvUh2jZg==}
     peerDependencies:
-      '@capacitor/core': '>=9.0.0'
+      '@capacitor/core': '>=7.0.0'
 
   '@electron-internal/extract-zip@1.0.8':
     resolution: {integrity: sha512-8iajeLFbzNwM0m3AsQZSZgYREWglAImyGvvFSWU34FgMW8sHlzdwj9QKvv9dgN7jMP591EFUF/sLOC3Jl9YIjQ==}
@@ -3148,11 +3148,11 @@ snapshots:
     dependencies:
       '@capacitor/core': 7.6.11
 
-  '@capacitor/local-notifications@9.0.0(@capacitor/core@7.6.11)':
+  '@capacitor/local-notifications@7.0.7(@capacitor/core@7.6.11)':
     dependencies:
       '@capacitor/core': 7.6.11
 
-  '@capacitor/local-notifications@9.0.0(@capacitor/core@9.2.0)':
+  '@capacitor/local-notifications@7.0.7(@capacitor/core@9.2.0)':
     dependencies:
       '@capacitor/core': 9.2.0
 
