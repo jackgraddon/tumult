@@ -13,8 +13,9 @@ async function submit(): Promise<void> {
     busy.value = true;
     try {
         // On web this navigates to the identity provider and never returns.
-        // On mobile iOS it opens an in-app browser sheet and returns; if the
-        // user dismisses it without completing sign-in, clear busy so they can retry.
+        // On mobile it opens Capacitor Browser outside the WebView and returns;
+        // if the user dismisses it without completing sign-in, clear busy so
+        // they can retry.
         await chat.login({ homeserverUrl: homeserverUrl.value });
         busy.value = false;
     } catch (cause) {

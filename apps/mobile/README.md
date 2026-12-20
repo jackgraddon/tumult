@@ -35,8 +35,9 @@ pnpm --filter @tumult/mobile android
 ### OAuth redirect (Android)
 - Redirect URI: `https://<VITE_CLIENT_URI host>/auth/callback` (HTTPS App Link), registered as a native OAuth client.
 - No custom-scheme/MAS config is required by end users.
+- Login opens the authorization URL in a Chrome Custom Tab via `@capacitor/browser`, not in the app's WebView. Navigating the WebView would keep the flow inside it, so the OS would never see the App Link and `appUrlOpen` would never fire.
 - Android catches the callback via an App Links intent filter (`android:autoVerify`, `https://tumult.jackg.cc/auth/callback`) in `android/app/src/main/AndroidManifest.xml`. The host must serve `/.well-known/assetlinks.json` with this app's signing certificate fingerprint(s).
-- The web app listens for deep links via `@capacitor/app` and routes them to `/auth/callback`.
+- The web app listens for deep links via `@capacitor/app`, closes the browser tab, and routes to `/auth/callback`.
 
 ## iOS
 
@@ -50,10 +51,10 @@ cd ios/App && pod install
 Then open `apps/mobile/ios/App/App.xcworkspace` in Xcode.
 
 ### OAuth redirect (iOS)
-- Redirect URI: `tumult://auth/callback` (custom scheme), registered as a native OAuth client.
-- Login opens the homeserver/MAS authorization page in an in-app `SFSafariViewController` sheet (`@capacitor/browser`).
-- When iOS opens `tumult://auth/callback?...`, the app receives it via `@capacitor/app`, closes the browser sheet, and routes to `/auth/callback` to complete login.
-- `tumult://` is declared in `ios/App/App/Info.plist` (`CFBundleURLTypes`).
+- Redirect URI: `https://<VITE_CLIENT_URI host>/auth/callback` (HTTPS Universal Link), registered as a native OAuth client. MAS rejects custom schemes (`invalid_redirect_uri`), so iOS uses the same shape as Android.
+- Login opens the homeserver/MAS authorization page in the OS-provided Safari sheet (`SFSafariViewController`) via `@capacitor/browser`, outside the app's WebView.
+- When iOS opens the verified Universal Link, the app receives it via `@capacitor/app`, closes the browser sheet, and routes to `/auth/callback` to complete login.
+- The app declares the `applinks:tumult.jackg.cc` associated domain entitlement (`ios/App/App/App.entitlements`); the host serves the matching site association file at `/.well-known/apple-app-site-association`. The app ID prefix in that file is the Apple Developer team ID, configured at build time.
 
 ## CI / releases
 - `.github/workflows/mobile.yml` builds Android + iOS on `v*` tags and attaches packages to the GitHub release draft (raw assets).

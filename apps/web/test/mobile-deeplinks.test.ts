@@ -1,35 +1,9 @@
-/**
- * Mobile deep-link normalization and back-button behavior.
- *
- * Pure logic: no Capacitor runtime, no DOM.
- */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { normalizeToAppPath, shouldHandleMobileBack } from "../src/mobile.ts";
 
 describe("normalizeToAppPath", () => {
-    it("maps a tumult:// auth callback to the SPA callback route", () => {
-        assert.equal(
-            normalizeToAppPath("tumult://auth/callback?code=abc&state=def"),
-            "/auth/callback?code=abc&state=def",
-        );
-    });
-
-    it("keeps the fragment, which carries OAuth params in this flow", () => {
-        assert.equal(
-            normalizeToAppPath("tumult://auth/callback#code=abc&state=def"),
-            "/auth/callback#code=abc&state=def",
-        );
-    });
-
-    it("accepts the alternate tumult://callback host form", () => {
-        assert.equal(
-            normalizeToAppPath("tumult://callback?code=abc&state=def"),
-            "/auth/callback?code=abc&state=def",
-        );
-    });
-
     it("maps a verified HTTPS app-link callback on the configured client host", () => {
         assert.equal(
             normalizeToAppPath(
@@ -37,6 +11,26 @@ describe("normalizeToAppPath", () => {
                 "https://tumult.jackg.cc",
             ),
             "/auth/callback?code=abc&state=def",
+        );
+    });
+
+    it("keeps the fragment, which carries OAuth params in this flow", () => {
+        assert.equal(
+            normalizeToAppPath(
+                "https://tumult.jackg.cc/auth/callback#code=abc&state=def",
+                "https://tumult.jackg.cc",
+            ),
+            "/auth/callback#code=abc&state=def",
+        );
+    });
+
+    it("maps the same host when the client URI has a trailing slash", () => {
+        assert.equal(
+            normalizeToAppPath(
+                "https://tumult.jackg.cc/auth/callback?code=abc",
+                "https://tumult.jackg.cc/",
+            ),
+            "/auth/callback?code=abc",
         );
     });
 

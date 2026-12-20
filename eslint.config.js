@@ -30,6 +30,8 @@ export default tseslint.config(
             "apps/mobile/android/app/src/main/assets/public/**",
             "apps/mobile/android/app/build/**",
             "apps/mobile/ios/App/App/public/**",
+            // Xcode build products (including app bundles with copied web assets).
+            "apps/mobile/ios/build/**",
             // The pinned third-party release bundle the desktop smoke test
             // installs verbatim; it is generated code, checked by its hash.
             "apps/desktop/smoke/fixtures/**",

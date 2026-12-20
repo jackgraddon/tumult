@@ -1,13 +1,16 @@
 /**
  * Mobile (Capacitor) deep link handling for OAuth callbacks.
  *
- * When the OS opens `tumult://auth/callback?...`, Capacitor fires `appUrlOpen`.
- * We normalize the URL to an in-app path (`/auth/callback?...`) and navigate
- * the router there so `CallbackView` can call `completeLogin()`.
+ * When the OS hands back the OAuth callback — Android's HTTPS App Link or
+ * iOS's `https://…/auth/callback` Universal Link — Capacitor fires `appUrlOpen`. We normalize
+ * the URL to an in-app path (`/auth/callback?...`) and navigate the router
+ * there so `CallbackView` can call `completeLogin()`.
  */
 import type { Router } from "vue-router";
 
-function getAppLinkHost(clientUri: string | undefined = (import.meta.env as { VITE_CLIENT_URI?: string }).VITE_CLIENT_URI): string | null {
+function getAppLinkHost(
+    clientUri: string | undefined = (import.meta as { env?: { VITE_CLIENT_URI?: string } }).env?.VITE_CLIENT_URI,
+): string | null {
     if (!clientUri) return null;
     try {
         const parsed = new URL(clientUri);
@@ -82,8 +85,8 @@ export function setupMobileDeepLinks(router: Router): void {
             const handleUrl = (url: string): void => {
                 const appPath = normalizeToAppPath(url);
                 if (!appPath) return;
-                // If login used the in-app browser sheet (iOS), close it before
-                // completing the callback in the WebView.
+                // Both platforms log in through Capacitor Browser outside the
+                // WebView; dismiss the tab/sheet before completing the callback.
                 if (appPath.startsWith("/auth/callback")) {
                     void import("@capacitor/browser")
                         .then(({ Browser }) => Browser.close())
