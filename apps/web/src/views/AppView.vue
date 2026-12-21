@@ -65,7 +65,49 @@ const showMembers = ref(true);
 const showRoomList = ref(true);
 const startError = ref<string | null>(null);
 
+/** A notification tap, as dispatched by the core tracker. */
+type NotificationClick = { roomId: string; eventId?: string };
+
+/** Navigate to the room a notification was tapped for. */
+function openNotificationRoom(detail: NotificationClick): void {
+    const { roomId, eventId } = detail;
+    window.tumultDesktop?.show();
+    // Prefer a guild route when we know the room's parent space.
+    const room = chat.value?.rooms.get().find((r) => r.id === roomId);
+    const guildId = room?.parentSpaceIds[0];
+    const push = () => {
+        if (eventId) {
+            // Give the timeline a chance to mount/switch, then ask it to focus/jump.
+            setTimeout(() => {
+                window.dispatchEvent(new CustomEvent("tumult:jump-to-event", { detail: { roomId, eventId } }));
+            }, 150);
+        }
+    };
+    if (guildId) {
+        void router.push({ name: "guild", params: { guildId: encodeGuildId(guildId), roomId: encodeRoomId(roomId) } }).then(push);
+    } else {
+        void router.push({ name: "dms", params: { roomId: encodeRoomId(roomId) } }).then(push);
+    }
+}
+
+let pendingNotificationClick: NotificationClick | null = null;
+
 onMounted(async () => {
+    // Registered BEFORE `start()`: a cold start from a notification tap delivers
+    // the retained native action while the client starts, so a listener added
+    // after the await would miss it.
+    window.addEventListener("tumult:notification-click", (event: Event) => {
+        const detail = (event as CustomEvent<NotificationClick>).detail;
+        if (!detail?.roomId) return;
+        // The guild route needs the room list, which only exists once the client
+        // has started; hold the tap until then.
+        if (!chat.value) {
+            pendingNotificationClick = detail;
+            return;
+        }
+        openNotificationRoom(detail);
+    });
+
     try {
         const { chat: client } = await import("../chat.ts");
         // Restore before start: `start()` needs a session, and the guard only
@@ -79,6 +121,14 @@ onMounted(async () => {
     } catch (cause) {
         startError.value = reportError(cause, "Couldn't connect to your homeserver");
     }
+
+    // A tap that arrived while the client was starting (cold start).
+    if (pendingNotificationClick) {
+        const detail = pendingNotificationClick;
+        pendingNotificationClick = null;
+        openNotificationRoom(detail);
+    }
+
     // Opt-in only, and dynamically imported so the reference components never
     // enter the normal startup path. See `plugins/reference.ts` for the code.
     if (shell.value && wantsReferencePlugins()) {
@@ -100,31 +150,6 @@ onMounted(async () => {
             console.error("[tumult] plugin restore failed:", failure.error);
         }
     }
-
-    // Notification deep link: focus the app and navigate to the room.
-    window.addEventListener("tumult:notification-click", (event: Event) => {
-        const detail = (event as CustomEvent<{ roomId?: string; eventId?: string }>).detail;
-        const roomId = detail?.roomId;
-        if (!roomId) return;
-        window.tumultDesktop?.show();
-        // Prefer a guild route when we know the room's parent space.
-        const room = chat.value?.rooms.get().find((r) => r.id === roomId);
-        const guildId = room?.parentSpaceIds[0];
-        const eventId = detail?.eventId;
-        const push = () => {
-            if (eventId) {
-                // Give the timeline a chance to mount/switch, then ask it to focus/jump.
-                setTimeout(() => {
-                    window.dispatchEvent(new CustomEvent("tumult:jump-to-event", { detail: { roomId, eventId } }));
-                }, 150);
-            }
-        };
-        if (guildId) {
-            void router.push({ name: "guild", params: { guildId: encodeGuildId(guildId), roomId: encodeRoomId(roomId) } }).then(push);
-        } else {
-            void router.push({ name: "dms", params: { roomId: encodeRoomId(roomId) } }).then(push);
-        }
-    });
 
     // Desktop badge: report total unread/highlight counts.
     const reportBadge = () => {

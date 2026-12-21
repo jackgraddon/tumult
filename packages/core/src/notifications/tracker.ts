@@ -6,20 +6,55 @@ import { Observable } from "../observable.ts";
 const PREFS_KEY = "tumult.notificationPrefs";
 
 /**
+ * The subset of the Capacitor LocalNotifications plugin this tracker uses.
+ *
+ * Narrowing it (instead of `typeof import(...)`) keeps the Capacitor path
+ * testable with a plain fake: the plugin is only ever imported dynamically,
+ * inside the Capacitor runtime, so nothing here needs its full surface.
+ */
+export interface LocalNotificationActionLike {
+    notification?: { extra?: { roomId?: string; eventId?: string } };
+}
+
+export interface LocalNotificationsLike {
+    createChannel(channel: {
+        id: string;
+        name: string;
+        description?: string;
+        importance?: number;
+        vibration?: boolean;
+    }): Promise<void>;
+    addListener(
+        eventName: "localNotificationActionPerformed",
+        listener: (action: LocalNotificationActionLike) => void,
+    ): Promise<unknown>;
+    checkPermissions(): Promise<{ display: string }>;
+    requestPermissions(): Promise<{ display: string }>;
+    schedule(options: {
+        notifications: {
+            id: number;
+            title: string;
+            body: string;
+            channelId?: string;
+            extra?: { roomId: string; eventId?: string };
+        }[];
+    }): Promise<unknown>;
+}
+
+/**
  * The Capacitor LocalNotifications plugin is only available inside the
  * Capacitor runtime (the Android/iOS app). It is imported dynamically so the
  * web bundle never pulls it in when it is not needed.
  */
-type LocalNotificationsModule = typeof import("@capacitor/local-notifications");
-let localNotificationsPromise: Promise<LocalNotificationsModule | null> | null = null;
+let localNotificationsPromise: Promise<LocalNotificationsLike | null> | null = null;
 
-function getLocalNotifications(): Promise<LocalNotificationsModule | null> {
+function getLocalNotifications(): Promise<LocalNotificationsLike | null> {
     if (typeof window === "undefined") return Promise.resolve(null);
     const cap = (window as unknown as { Capacitor?: { getPlatform?: () => string } }).Capacitor;
     if (!cap?.getPlatform?.()) return Promise.resolve(null);
     if (!localNotificationsPromise) {
         localNotificationsPromise = import("@capacitor/local-notifications")
-            .then((mod) => mod)
+            .then((mod) => mod.LocalNotifications as LocalNotificationsLike)
             .catch(() => null);
     }
     return localNotificationsPromise;
@@ -32,16 +67,28 @@ function mapDisplayPermission(display: string | undefined): NotificationPermissi
     return "default";
 }
 
-/** A monotonic id for local notifications (Android requires a 32-bit int). */
-let notificationId = 0;
+/**
+ * A monotonic id for local notifications (Android requires a 32-bit int).
+ * Seeded from the clock so a restarted app does not reuse ids of notifications
+ * that are still in the shade (a collision replaces the older one).
+ */
+let notificationId = Math.floor(Date.now() / 1000) % 2147483647;
 function nextNotificationId(): number {
     notificationId = (notificationId + 1) % 2147483647;
     if (notificationId === 0) notificationId = 1;
     return notificationId;
 }
 
-/** The notification channel used by the Android app. */
-const NOTIFICATION_CHANNEL_ID = "tumult";
+/**
+ * The notification channel used by the Android app.
+ *
+ * The channel itself is created natively in `MainActivity` (with the system
+ * default notification sound and IMPORTANCE_HIGH), because the Capacitor
+ * plugin can only point a channel at a sound bundled in res/raw. The
+ * `createChannel` call below is a fallback/no-op for an existing channel;
+ * Android never changes a channel's sound or importance after creation.
+ */
+const NOTIFICATION_CHANNEL_ID = "tumult-messages";
 
 function readPrefs(): NotificationPreferences {
     try {
@@ -84,12 +131,19 @@ export class NotificationTracker {
     private readonly onSync: () => void;
     /** Do Not Disturb: when true no notification is shown. */
     private readonly suppressed: () => boolean;
+    /** Where the Capacitor plugin comes from; injectable for tests. */
+    private readonly loadLocalNotifications: () => Promise<LocalNotificationsLike | null>;
     private prefs: NotificationPreferences = readPrefs();
 
     // No parameter properties: Node's type-stripping only supports erasable syntax.
-    public constructor(matrix: MatrixClient, suppressed: () => boolean = () => false) {
+    public constructor(
+        matrix: MatrixClient,
+        suppressed: () => boolean = () => false,
+        loadLocalNotifications: () => Promise<LocalNotificationsLike | null> = getLocalNotifications,
+    ) {
         this.matrix = matrix;
         this.suppressed = suppressed;
+        this.loadLocalNotifications = loadLocalNotifications;
         this.state = new Observable<NotificationState>({
             permission: this.getPermission(),
             supported: this.isSupported(),
@@ -117,42 +171,43 @@ export class NotificationTracker {
      * sync the permission state. No-op outside Capacitor.
      */
     private setupCapacitorNotifications(): void {
-        void getLocalNotifications().then(async (mod) => {
-            if (!mod) return;
+        void this.loadLocalNotifications().then(async (plugin) => {
+            if (!plugin) return;
+            // The channel is Android-only: on iOS `createChannel` answers
+            // "unimplemented". Its failure must not cost us the tap listener
+            // or the permission state below.
             try {
-                const { LocalNotifications } = mod;
-                // Create the channel (Android) — a no-op on iOS.
-                await LocalNotifications.createChannel({
+                await plugin.createChannel({
                     id: NOTIFICATION_CHANNEL_ID,
                     name: "Tumult",
                     description: "New messages in Tumult",
-                    importance: 3,
+                    // IMPORTANCE_HIGH: a chat message should pop, not just land
+                    // in the shade. Immutable once the channel exists, so a
+                    // later change needs a new channel id to take effect.
+                    importance: 4,
                     vibration: true,
                 });
+            } catch {
+                // No channels outside Android; nothing else depends on this.
+            }
+            try {
                 // Register the action listener so notification taps dispatch
                 // the same event the web path uses.
-                await LocalNotifications.addListener(
-                    "localNotificationActionPerformed",
-                    (action) => {
-                        const extra = (action?.notification?.extra ?? action?.notification) as {
-                            roomId?: string;
-                            eventId?: string;
-                        } | undefined;
-                        const roomId = extra?.roomId;
-                        if (!roomId) return;
-                        try {
-                            globalThis.dispatchEvent(
-                                new CustomEvent("tumult:notification-click", {
-                                    detail: { roomId, eventId: extra?.eventId },
-                                }),
-                            );
-                        } catch {
-                            // ignore
-                        }
-                    },
-                );
+                await plugin.addListener("localNotificationActionPerformed", (action) => {
+                    const extra = action?.notification?.extra;
+                    if (!extra?.roomId) return;
+                    try {
+                        globalThis.dispatchEvent(
+                            new CustomEvent("tumult:notification-click", {
+                                detail: { roomId: extra.roomId, eventId: extra.eventId },
+                            }),
+                        );
+                    } catch {
+                        // ignore
+                    }
+                });
                 // Sync the permission state from the plugin.
-                const perms = await LocalNotifications.checkPermissions();
+                const perms = await plugin.checkPermissions();
                 const permission = mapDisplayPermission(perms?.display);
                 this.state.set({ permission, supported: true });
                 // Ask for permission if it is still undetermined.
@@ -186,10 +241,9 @@ export class NotificationTracker {
         // Capacitor (Android/iOS): the Web Notifications API is unavailable, so
         // use the LocalNotifications plugin instead.
         if (!this.isWebNotificationSupported()) {
-            const mod = await getLocalNotifications();
-            if (!mod) return "denied";
-            const { LocalNotifications } = mod;
-            const perms = await LocalNotifications.requestPermissions();
+            const plugin = await this.loadLocalNotifications();
+            if (!plugin) return "denied";
+            const perms = await plugin.requestPermissions();
             const permission = mapDisplayPermission(perms?.display);
             this.state.set({ permission, supported: true });
             return permission;
@@ -244,6 +298,18 @@ export class NotificationTracker {
             window.removeEventListener("focus", onFocus);
             window.removeEventListener("blur", onBlur);
         });
+
+        // A mobile WebView can be backgrounded without a window blur. Leaving
+        // `windowFocused` true there would suppress every notification, so the
+        // document's visibility is treated as authoritative too.
+        if (typeof document !== "undefined") {
+            const onVisibility = (): void => {
+                this.windowFocused =
+                    !document.hidden && (typeof document.hasFocus === "function" ? document.hasFocus() : true);
+            };
+            document.addEventListener("visibilitychange", onVisibility);
+            this.detachFns.push(() => document.removeEventListener("visibilitychange", onVisibility));
+        }
     }
 
     private attachAll(): void {
@@ -342,18 +408,17 @@ export class NotificationTracker {
      * same click event.
      */
     private notifyCapacitor(room: Room, title: string, text: string, eventId: string | undefined): void {
-        void getLocalNotifications().then(async (mod) => {
-            if (!mod) return;
+        void this.loadLocalNotifications().then(async (plugin) => {
+            if (!plugin) return;
             try {
-                const { LocalNotifications } = mod;
-                await LocalNotifications.schedule({
+                await plugin.schedule({
                     notifications: [
                         {
                             id: nextNotificationId(),
                             title,
                             body: text,
                             channelId: NOTIFICATION_CHANNEL_ID,
-                            extra: { roomId: room.roomId, eventId },
+                            extra: { roomId: room.roomId, ...(eventId ? { eventId } : {}) },
                         },
                     ],
                 });

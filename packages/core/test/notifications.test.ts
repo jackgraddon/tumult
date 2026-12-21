@@ -2,7 +2,12 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { MatrixClient, MatrixEvent, Room } from "matrix-js-sdk";
 
-import { NotificationTracker } from "../src/notifications/tracker.ts";
+import { NotificationTracker, type LocalNotificationsLike } from "../src/notifications/tracker.ts";
+
+/** Let the tracker's async Capacitor setup settle. */
+function tick(): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, 0));
+}
 
 /** Minimal event stub satisfying the tracker's calls. */
 function timelineEvent(over: Record<string, unknown> = {}): MatrixEvent {
@@ -84,38 +89,130 @@ class FakeNotification {
     }
 }
 
-/** Installs Notification + a fireable window stub; returns a handle for the test. */
-function installGlobals(): {
+/** Installs Notification + a fireable window/document stub; returns a handle for the test. */
+function installGlobals(
+    options: { capacitor?: boolean; webNotifications?: boolean } = {},
+): {
     fire(type: "focus" | "blur"): void;
     listenerCount(type: string): number;
+    fireDocument(type: string): void;
+    documentListenerCount(type: string): number;
+    setHidden(hidden: boolean): void;
+    setHasFocus(focused: boolean): void;
+    events: Event[];
     restore(): void;
 } {
     const g = globalThis as Record<string, unknown>;
     const prevNotification = g["Notification"];
     const prevWindow = g["window"];
-    g["Notification"] = FakeNotification;
+    const prevDocument = g["document"];
+    const prevDispatch = g["dispatchEvent"];
+    if (options.webNotifications === false) delete g["Notification"];
+    else g["Notification"] = FakeNotification;
+
+    const events: Event[] = [];
+    g["dispatchEvent"] = (event: Event) => {
+        events.push(event);
+        return true;
+    };
 
     const listeners = new Map<string, Set<() => void>>();
-    g["window"] = {
-        addEventListener(type: string, fn: () => void) {
-            if (!listeners.has(type)) listeners.set(type, new Set());
-            listeners.get(type)?.add(fn);
-        },
-        removeEventListener(type: string, fn: () => void) {
-            listeners.get(type)?.delete(fn);
-        },
+    const subscribe = (map: Map<string, Set<() => void>>, type: string, fn: () => void) => {
+        if (!map.has(type)) map.set(type, new Set());
+        map.get(type)?.add(fn);
     };
+    const unsubscribe = (map: Map<string, Set<() => void>>, type: string, fn: () => void) => {
+        map.get(type)?.delete(fn);
+    };
+    const fireAll = (map: Map<string, Set<() => void>>, type: string) => {
+        for (const fn of map.get(type) ?? []) fn();
+    };
+
+    g["window"] = {
+        ...(options.capacitor ? { Capacitor: { getPlatform: () => "android" } } : {}),
+        addEventListener: (type: string, fn: () => void) => subscribe(listeners, type, fn),
+        removeEventListener: (type: string, fn: () => void) => unsubscribe(listeners, type, fn),
+    };
+
+    const docListeners = new Map<string, Set<() => void>>();
+    const doc = {
+        hidden: false,
+        hasFocus: () => true,
+        addEventListener: (type: string, fn: () => void) => subscribe(docListeners, type, fn),
+        removeEventListener: (type: string, fn: () => void) => unsubscribe(docListeners, type, fn),
+    };
+    g["document"] = doc;
 
     return {
         fire(type) {
-            for (const fn of listeners.get(type) ?? []) fn();
+            fireAll(listeners, type);
         },
         listenerCount(type) {
             return listeners.get(type)?.size ?? 0;
         },
+        fireDocument(type) {
+            fireAll(docListeners, type);
+        },
+        documentListenerCount(type) {
+            return docListeners.get(type)?.size ?? 0;
+        },
+        setHidden(hidden) {
+            doc.hidden = hidden;
+        },
+        setHasFocus(focused) {
+            doc.hasFocus = () => focused;
+        },
+        events,
         restore() {
             g["Notification"] = prevNotification;
             g["window"] = prevWindow;
+            g["document"] = prevDocument;
+            g["dispatchEvent"] = prevDispatch;
+        },
+    };
+}
+
+interface FakeLocalNotifications {
+    plugin: LocalNotificationsLike;
+    state: {
+        channels: Parameters<LocalNotificationsLike["createChannel"]>[0][];
+        actions: ((action: Parameters<Parameters<LocalNotificationsLike["addListener"]>[1]>[0]) => void)[];
+        scheduled: Parameters<LocalNotificationsLike["schedule"]>[0][];
+        requested: number;
+        display: string;
+    };
+}
+
+/** A stand-in for @capacitor/local-notifications, recording every call. */
+function fakeLocalNotifications(options: { display?: string; channelFails?: boolean } = {}): FakeLocalNotifications {
+    const state: FakeLocalNotifications["state"] = {
+        channels: [],
+        actions: [],
+        scheduled: [],
+        requested: 0,
+        display: options.display ?? "granted",
+    };
+    return {
+        state,
+        plugin: {
+            async createChannel(channel) {
+                if (options.channelFails) throw new Error("not implemented");
+                state.channels.push(channel);
+            },
+            async addListener(_eventName, listener) {
+                state.actions.push(listener);
+                return { remove: async () => undefined };
+            },
+            async checkPermissions() {
+                return { display: state.display };
+            },
+            async requestPermissions() {
+                state.requested++;
+                return { display: state.display };
+            },
+            async schedule(payload) {
+                state.scheduled.push(payload);
+            },
         },
     };
 }
@@ -337,15 +434,126 @@ describe("NotificationTracker", () => {
         }
     });
 
-    it("detachAll removes window listeners", () => {
+    it("detachAll removes window and document listeners", () => {
         const env = installGlobals();
         try {
             const tracker = new NotificationTracker(stubMatrix([]));
             assert.equal(env.listenerCount("focus"), 1);
             assert.equal(env.listenerCount("blur"), 1);
+            assert.equal(env.documentListenerCount("visibilitychange"), 1);
             tracker.detachAll();
             assert.equal(env.listenerCount("focus"), 0);
             assert.equal(env.listenerCount("blur"), 0);
+            assert.equal(env.documentListenerCount("visibilitychange"), 0);
+        } finally {
+            env.restore();
+        }
+    });
+
+    it("treats a hidden document as unfocused even without a window blur", () => {
+        const env = installGlobals();
+        FakeNotification.reset();
+        FakeNotification.permission = "granted";
+        try {
+            const rs = stubRoom();
+            const tracker = new NotificationTracker(stubMatrix([rs.room]));
+            // Mobile WebView backgrounded: no blur, only visibilitychange.
+            env.setHidden(true);
+            env.setHasFocus(false);
+            env.fireDocument("visibilitychange");
+            rs.emit(timelineEvent());
+            assert.equal(FakeNotification.instances.length, 1);
+            // Visible and focused again: suppressed.
+            env.setHidden(false);
+            env.setHasFocus(true);
+            env.fireDocument("visibilitychange");
+            rs.emit(timelineEvent({ getId: () => "$evt2:localhost" }));
+            assert.equal(FakeNotification.instances.length, 1);
+            tracker.detachAll();
+        } finally {
+            env.restore();
+        }
+    });
+
+    it("sets up the Capacitor channel, tap listener and permission state", async () => {
+        const env = installGlobals({ capacitor: true, webNotifications: false });
+        const fake = fakeLocalNotifications();
+        try {
+            const tracker = new NotificationTracker(stubMatrix([]), () => false, async () => fake.plugin);
+            await tick();
+            assert.deepEqual(fake.state.channels, [
+                {
+                    id: "tumult-messages",
+                    name: "Tumult",
+                    description: "New messages in Tumult",
+                    importance: 4,
+                    vibration: true,
+                },
+            ]);
+            assert.equal(fake.state.actions.length, 1);
+            assert.deepEqual(tracker.snapshot, { permission: "granted", supported: true });
+            tracker.detachAll();
+        } finally {
+            env.restore();
+        }
+    });
+
+    it("keeps the tap listener when the Android channel cannot be created", async () => {
+        // iOS answers createChannel with "unimplemented"; taps must still work.
+        const env = installGlobals({ capacitor: true, webNotifications: false });
+        const fake = fakeLocalNotifications({ channelFails: true });
+        try {
+            const tracker = new NotificationTracker(stubMatrix([]), () => false, async () => fake.plugin);
+            await tick();
+            assert.equal(fake.state.channels.length, 0);
+            assert.equal(fake.state.actions.length, 1);
+            assert.deepEqual(tracker.snapshot, { permission: "granted", supported: true });
+            tracker.detachAll();
+        } finally {
+            env.restore();
+        }
+    });
+
+    it("posts through the Capacitor plugin and forwards taps to the app event", async () => {
+        const env = installGlobals({ capacitor: true, webNotifications: false });
+        const fake = fakeLocalNotifications();
+        try {
+            const rs = stubRoom();
+            const tracker = new NotificationTracker(stubMatrix([rs.room]), () => false, async () => fake.plugin);
+            await tick();
+            env.fire("blur");
+            rs.emit(timelineEvent());
+            await tick();
+
+            assert.equal(fake.state.scheduled.length, 1);
+            const notification = fake.state.scheduled[0]?.notifications[0];
+            assert.equal(notification?.title, "General");
+            assert.equal(notification?.body, "Alice: hello world");
+            assert.equal(notification?.channelId, "tumult-messages");
+            assert.deepEqual(notification?.extra, { roomId: "!room:localhost", eventId: "$evt:localhost" });
+
+            fake.state.actions[0]?.({
+                notification: { extra: { roomId: "!room:localhost", eventId: "$evt:localhost" } },
+            });
+            const clicks = env.events.filter((e) => e.type === "tumult:notification-click") as CustomEvent[];
+            assert.equal(clicks.length, 1);
+            assert.deepEqual(clicks[0]?.detail, { roomId: "!room:localhost", eventId: "$evt:localhost" });
+            tracker.detachAll();
+        } finally {
+            env.restore();
+        }
+    });
+
+    it("requests permission through the Capacitor plugin when the web API is missing", async () => {
+        const env = installGlobals({ capacitor: true, webNotifications: false });
+        const fake = fakeLocalNotifications();
+        try {
+            const tracker = new NotificationTracker(stubMatrix([]), () => false, async () => fake.plugin);
+            await tick();
+            const result = await tracker.requestPermission();
+            assert.equal(result, "granted");
+            assert.equal(fake.state.requested, 1);
+            tracker.detachAll();
         } finally {
             env.restore();
         }
