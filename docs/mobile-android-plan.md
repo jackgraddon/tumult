@@ -1,8 +1,17 @@
 # Android (and later iOS) mobile plan — Tumult
 
+> **Status: historical plan, partly superseded.** The `tumult://` redirect
+> described below was rejected by MAS (`invalid_redirect_uri`). The current
+> design is Android over a verified HTTPS App Link and iOS over the
+> reverse-DNS custom scheme `cc.jackg.tumult:/auth/callback` (no authority),
+> because sideloading is the primary iOS install method and Universal Links
+> need a paid Apple Developer team. See `apps/mobile/README.md` and
+> `apps/web/src/mobile.ts` for the current contract; the rest of this document
+> is kept for the build/tooling notes.
+
 Branch: `feat/mobile-android` (created from `main`).
 
-This document is the working plan for making Tumult buildable/runnable on **Android** first (using `tumult://` redirects), with **iOS** later. It is written against the current repo state (Vite + Vue 3 web app, Electron desktop shell, MAS/OIDC auth).
+This document is the working plan for making Tumult buildable/runnable on **Android** first, with **iOS** later. It is written against the repo state at the time (Vite + Vue 3 web app, Electron desktop shell, MAS/OIDC auth).
 
 ## Goals and non-goals
 

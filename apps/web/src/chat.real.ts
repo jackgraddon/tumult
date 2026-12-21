@@ -2,6 +2,7 @@ import { createChatClient } from "@tumult/core";
 import type { ChatClient } from "@tumult/core";
 
 import { DESKTOP_REDIRECT_URI } from "./desktop.ts";
+import { customSchemeFor } from "./mobile.ts";
 
 /**
  * MAS will not accept a loopback address as `client_uri`, so it cannot be
@@ -54,12 +55,18 @@ const desktop = import.meta.env.VITE_DESKTOP === "1";
  * The mobile build (`VITE_MOBILE=1`, built by `apps/mobile`) runs inside a
  * Capacitor WebView.
  *
- * Both platforms use an HTTPS Universal/App Link redirect on the client URI
- * host so no homeserver/MAS configuration is required: MAS rejects a custom
- * scheme (`invalid_redirect_uri`). Android verifies the link with
- * `/.well-known/assetlinks.json`; iOS with
- * `/.well-known/apple-app-site-association`. The OS hands the verified link
- * back to the app and `mobile.ts` routes it to `/auth/callback`.
+ * The redirect shape differs by platform:
+ *
+ * - Android uses an HTTPS App Link on the client URI host, verified with
+ *   `/.well-known/assetlinks.json`. No homeserver/MAS configuration is needed.
+ * - iOS uses a private-use scheme, the client URI hostname in reverse-DNS
+ *   notation with no authority (`cc.jackg.tumult:/auth/callback`). A Universal
+ *   Link would need the associated-domains entitlement, which requires a paid
+ *   Apple Developer team; sideloading is the primary install method, so that
+ *   path is parked. MAS accepts this scheme shape only (RFC 8252), and rejects
+ *   an arbitrary scheme or one with an authority (`invalid_redirect_uri`).
+ *
+ * `mobile.ts` normalizes whichever URL comes back to `/auth/callback`.
  *
  * Both platforms open the authorization URL in Capacitor Browser (a Chrome
  * Custom Tab on Android, an SFSafariViewController sheet on iOS) rather than
@@ -81,7 +88,14 @@ const mobilePlatformName = mobilePlatform();
 function mobileRedirectUri(clientUri: string): string {
     const u = new URL(clientUri);
     if (u.protocol !== "https:") {
-        throw new Error("VITE_CLIENT_URI must be https for mobile App/Universal Link redirects.");
+        throw new Error("VITE_CLIENT_URI must be https for mobile App Link / custom-scheme redirects.");
+    }
+    if (mobilePlatformName === "ios") {
+        const scheme = customSchemeFor(clientUri);
+        if (!scheme) throw new Error(`Cannot derive a custom URL scheme from ${JSON.stringify(clientUri)}.`);
+        // No authority (single slash): MAS requires the private-use scheme to be
+        // the reverse-DNS of the client URI host with no host/port of its own.
+        return `${scheme}:/auth/callback`;
     }
     return `${u.origin}/auth/callback`;
 }
@@ -98,7 +112,8 @@ const redirectUri = desktop
  * a loopback redirect for a `native` client. So the application type follows
  * from how this instance is actually served: https deployment registers as
  * `web`, local dev registers as `native`. The desktop is `native` by definition.
- * Mobile uses an HTTPS App/Universal Link redirect and registers as `native`.
+ * Mobile registers as `native`: Android redirects over an HTTPS App Link, iOS
+ * over a private-use scheme (both are native-app redirects, not web ones).
  */
 const applicationType = mobile || desktop || window.location.protocol !== "https:" ? "native" : "web";
 

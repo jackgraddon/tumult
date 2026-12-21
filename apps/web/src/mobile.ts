@@ -1,16 +1,28 @@
 /**
  * Mobile (Capacitor) deep link handling for OAuth callbacks.
  *
- * When the OS hands back the OAuth callback — Android's HTTPS App Link or
- * iOS's `https://…/auth/callback` Universal Link — Capacitor fires `appUrlOpen`. We normalize
- * the URL to an in-app path (`/auth/callback?...`) and navigate the router
- * there so `CallbackView` can call `completeLogin()`.
+ * When the OS hands back the OAuth callback, Capacitor fires `appUrlOpen`. The
+ * URL shape is platform-specific:
+ *
+ * - Android: an HTTPS App Link on the client URI host
+ *   (`https://…/auth/callback?...`), verified by `assetlinks.json`.
+ * - iOS: a private-use scheme, the client URI hostname in reverse-DNS
+ *   notation with no authority (`cc.jackg.tumult:/auth/callback#...`). A
+ *   Universal Link would need the associated-domains entitlement, which needs
+ *   a paid Apple Developer team — sideloading is the primary install method,
+ *   so iOS uses the scheme instead. MAS's registration policy requires this
+ *   reverse-DNS shape for a non-http scheme (RFC 8252).
+ *
+ * We normalize either to an in-app path (`/auth/callback?...`) and navigate
+ * the router there so `CallbackView` can call `completeLogin()`.
  */
 import type { Router } from "vue-router";
 
-function getAppLinkHost(
-    clientUri: string | undefined = (import.meta as { env?: { VITE_CLIENT_URI?: string } }).env?.VITE_CLIENT_URI,
-): string | null {
+function envClientUri(): string | undefined {
+    return (import.meta as { env?: { VITE_CLIENT_URI?: string } }).env?.VITE_CLIENT_URI;
+}
+
+function getAppLinkHost(clientUri: string | undefined = envClientUri()): string | null {
     if (!clientUri) return null;
     try {
         const parsed = new URL(clientUri);
@@ -20,35 +32,47 @@ function getAppLinkHost(
     }
 }
 
+/**
+ * The private-use URL scheme for a client URI: its hostname reversed, e.g.
+ * `https://tumult.jackg.cc` → `cc.jackg.tumult`.
+ *
+ * MAS only accepts such a scheme as a `native` redirect when it is the
+ * reverse-DNS of the client URI host and carries NO authority, so the redirect
+ * is `cc.jackg.tumult:/auth/callback` (single slash), never
+ * `cc.jackg.tumult://auth/callback`.
+ */
+export function customSchemeFor(clientUri: string | undefined = envClientUri()): string | null {
+    const host = getAppLinkHost(clientUri);
+    return host ? host.split(".").reverse().join(".") : null;
+}
+
+const CALLBACK_PATH = "/auth/callback";
+
+/** The in-app callback path for a parsed callback URL, or null if it is not one. */
+function callbackAppPath(parsed: URL): string | null {
+    if (parsed.pathname !== CALLBACK_PATH && !parsed.pathname.endsWith(CALLBACK_PATH)) return null;
+    return `${CALLBACK_PATH}${parsed.search}${parsed.hash}`;
+}
+
 export function normalizeToAppPath(url: string, clientUri?: string): string | null {
+    let parsed: URL;
     try {
-        const parsed = new URL(url);
-        const appLinkHost = getAppLinkHost(clientUri);
-        // HTTPS App Link: https://<VITE_CLIENT_URI host>/auth/callback?...
-        if (appLinkHost && parsed.protocol === "https:" && parsed.hostname === appLinkHost) {
-            if (parsed.pathname === "/auth/callback" || parsed.pathname.endsWith("/auth/callback")) {
-                return `/auth/callback${parsed.search || ""}${parsed.hash || ""}`;
-            }
-        }
-        // Legacy/custom scheme (kept for flexibility)
-        if (parsed.protocol === "tumult:") {
-            const path = parsed.pathname || "/";
-            const search = parsed.search || "";
-            const hash = parsed.hash || "";
-            let appPath = "/auth/callback";
-            if (parsed.host === "callback" || path === "/callback" || path.endsWith("/callback")) {
-                appPath = "/auth/callback";
-            } else if (parsed.host === "auth" && (path === "/callback" || path === "/")) {
-                appPath = "/auth/callback";
-            } else if (path.startsWith("/")) {
-                appPath = path;
-            }
-            return `${appPath}${search}${hash}`;
-        }
-        return null;
+        parsed = new URL(url);
     } catch {
         return null;
     }
+    // Android HTTPS App Link on the configured client host.
+    const appLinkHost = getAppLinkHost(clientUri);
+    if (appLinkHost && parsed.protocol === "https:" && parsed.hostname === appLinkHost) {
+        return callbackAppPath(parsed);
+    }
+    // iOS private-use scheme, reverse-DNS of the configured client host, in
+    // the authority-free form MAS registers (`scheme:/path`).
+    const scheme = customSchemeFor(clientUri);
+    if (scheme && parsed.protocol === `${scheme}:` && !parsed.host) {
+        return callbackAppPath(parsed);
+    }
+    return null;
 }
 
 export type MobileBackHandler = () => boolean;

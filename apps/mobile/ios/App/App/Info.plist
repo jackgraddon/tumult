@@ -69,7 +69,7 @@
 			<string>io.github.jackgraddon.tumult</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>tumult</string>
+				<string>cc.jackg.tumult</string>
 			</array>
 		</dict>
 	</array>
